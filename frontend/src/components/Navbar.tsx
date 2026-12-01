@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight, Menu, X } from 'lucide-react';
+import { WeCoveLogo } from './WeCoveLogo';
 
 export const Navbar: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState<boolean>(false);
@@ -46,11 +47,9 @@ export const Navbar: React.FC = () => {
             className="flex items-center gap-2.5 group focus:outline-none"
             aria-label="WeCove.in Home"
           >
-            <div className="w-8 h-8 rounded-lg bg-[#6F4E37] flex items-center justify-center font-bold text-[#FAF9F6] font-sans text-sm tracking-tighter group-hover:bg-[#553B2A] transition-colors shadow-sm">
-              W
-            </div>
-            <span className="font-bold text-xl tracking-tight text-[#1F1D1B] font-sans">
-              WeCove<span className="text-[#6F4E37]">.in</span>
+            <WeCoveLogo className="h-7 w-auto transition-transform duration-200 group-hover:scale-105" />
+            <span className="font-bold text-xl tracking-tight text-[#0B1E38] font-sans">
+              WeCove<span className="text-[#1E6CB6]">.in</span>
             </span>
           </Link>
 

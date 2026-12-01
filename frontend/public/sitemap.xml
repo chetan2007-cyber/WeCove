@@ -1,32 +1,37 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://wecove.in/</loc>
+    <loc>https://www.wecove.in/</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://wecove.in/services</loc>
+    <loc>https://www.wecove.in/download/campzen</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.wecove.in/services</loc>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://wecove.in/work</loc>
+    <loc>https://www.wecove.in/work</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://wecove.in/process</loc>
+    <loc>https://www.wecove.in/process</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://wecove.in/about</loc>
+    <loc>https://www.wecove.in/about</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://wecove.in/contact</loc>
+    <loc>https://www.wecove.in/contact</loc>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>

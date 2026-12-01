@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Mail, Phone } from 'lucide-react';
+import { WeCoveLogo } from './WeCoveLogo';
 
 export const Footer: React.FC = () => {
   const currentYear = new Date().getFullYear();
@@ -20,12 +21,12 @@ export const Footer: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-white/10">
           {/* Company Identity (5 cols) */}
           <div className="md:col-span-5 space-y-4">
-            <Link to="/" className="inline-flex items-center gap-2.5 group">
-              <div className="w-8 h-8 rounded-lg bg-[#6F4E37] flex items-center justify-center font-bold text-[#FAF9F6] text-sm tracking-tighter">
-                W
+            <Link to="/" className="inline-flex items-center gap-3 group">
+              <div className="h-9 px-2 rounded-xl bg-white flex items-center justify-center shadow-sm">
+                <WeCoveLogo className="h-5 w-auto" />
               </div>
               <span className="font-bold text-xl tracking-tight text-[#FAF9F6] font-sans">
-                WeCove<span className="text-[#E6E0F0]">.in</span>
+                WeCove<span className="text-[#5BA9E6]">.in</span>
               </span>
             </Link>
 
