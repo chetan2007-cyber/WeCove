@@ -67,17 +67,20 @@ export const HeroCanvas: React.FC = () => {
     innerLines.position.set(4, 1, -2);
     group.add(innerLines);
 
-    // Mouse movement interaction
+    // Mouse movement interaction (bounded parallax tilt, never accumulates into velocity)
     let mouseX = 0;
     let mouseY = 0;
     let targetX = 0;
     let targetY = 0;
+    let baseRotationY = 0;
 
     const handleMouseMove = (event: MouseEvent) => {
-      const windowHalfX = window.innerWidth / 2;
-      const windowHalfY = window.innerHeight / 2;
-      mouseX = (event.clientX - windowHalfX) * 0.0003;
-      mouseY = (event.clientY - windowHalfY) * 0.0003;
+      const windowHalfX = Math.max(window.innerWidth / 2, 1);
+      const windowHalfY = Math.max(window.innerHeight / 2, 1);
+      const normX = Math.max(-1, Math.min(1, (event.clientX - windowHalfX) / windowHalfX));
+      const normY = Math.max(-1, Math.min(1, (event.clientY - windowHalfY) / windowHalfY));
+      mouseX = normX * 0.25;
+      mouseY = normY * 0.25;
     };
 
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
@@ -86,7 +89,7 @@ export const HeroCanvas: React.FC = () => {
     const handleResize = () => {
       if (!currentMount) return;
       const width = currentMount.clientWidth;
-      const height = currentMount.clientHeight;
+      const height = Math.max(currentMount.clientHeight, 1);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       renderer.setSize(width, height);
@@ -94,28 +97,34 @@ export const HeroCanvas: React.FC = () => {
 
     window.addEventListener('resize', handleResize);
 
-    // Animation Loop
+    // Animation Loop (delta-time normalized so 60Hz/120Hz/144Hz spin at the same calm speed)
     let animationFrameId: number;
-    const animate = () => {
+    let lastTime = performance.now();
+
+    const animate = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
       if (!prefersReducedMotion) {
-        targetX += (mouseX - targetX) * 0.05;
-        targetY += (mouseY - targetY) * 0.05;
+        const smoothFactor = 1 - Math.exp(-3.5 * dt);
+        targetX += (mouseX - targetX) * smoothFactor;
+        targetY += (mouseY - targetY) * smoothFactor;
 
-        group.rotation.y += 0.0015;
+        baseRotationY += 0.09 * dt;
         group.rotation.x = targetY * 0.8;
-        group.rotation.y += targetX * 0.8;
+        group.rotation.y = baseRotationY + targetX * 0.8;
 
-        icosahedronLines.rotation.x += 0.001;
-        icosahedronLines.rotation.y += 0.0015;
-        innerLines.rotation.x -= 0.002;
-        innerLines.rotation.y -= 0.002;
+        icosahedronLines.rotation.x += 0.06 * dt;
+        icosahedronLines.rotation.y += 0.09 * dt;
+        innerLines.rotation.x -= 0.12 * dt;
+        innerLines.rotation.y -= 0.12 * dt;
       }
 
       renderer.render(scene, camera);
       animationFrameId = requestAnimationFrame(animate);
     };
 
-    animate();
+    animationFrameId = requestAnimationFrame(animate);
 
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
@@ -127,8 +136,10 @@ export const HeroCanvas: React.FC = () => {
       gridGeometry.dispose();
       gridMaterial.dispose();
       icoGeometry.dispose();
+      icoWireframe.dispose();
       lineMaterial.dispose();
       innerGeometry.dispose();
+      innerWireframe.dispose();
       innerMaterial.dispose();
       renderer.dispose();
     };
