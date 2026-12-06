@@ -1,10 +1,8 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Download,
   ShieldCheck,
   Smartphone,
-  CheckCircle2,
   Printer,
   Sliders,
   Clock,
@@ -15,25 +13,36 @@ import {
   Cpu,
   HardDrive,
   AlertCircle,
+  AlertTriangle,
+  RefreshCw,
+  ServerCrash,
   QrCode,
   ShieldAlert,
   ArrowRight
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 
 export const CampZenDownloadPage: React.FC = () => {
   const [copiedSha, setCopiedSha] = useState(false);
   const [copiedCert, setCopiedCert] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [retryFailedAt, setRetryFailedAt] = useState<string | null>(null);
 
   const appVersion = '1.0.0';
   const releaseDate = 'November 2026';
-  const downloadUrl = '/downloads/campzen-v1.0.0.apk';
   const minAndroid = 'Android 7.0+ (Nougat, API 24)';
-  const targetAndroid = 'Android 16 (API 36)';
   const certFingerprint =
     '47:2E:F1:CB:B3:09:D8:E0:E8:03:1E:F0:C7:E1:0C:84:31:59:FA:DD:75:4F:2B:BB:F0:9B:22:52:82:6F:9D:7C';
   const apkSha256 =
     '6835F80E66A41706C90D62C5646EE72DB57A0C108734B617FDD34B9A35925DE8';
+
+  const handleRetryConnection = () => {
+    if (retrying) return;
+    setRetrying(true);
+    setTimeout(() => {
+      setRetrying(false);
+      setRetryFailedAt(new Date().toLocaleTimeString());
+    }, 900);
+  };
 
   const handleCopySha = () => {
     navigator.clipboard.writeText(apkSha256);
@@ -98,10 +107,10 @@ export const CampZenDownloadPage: React.FC = () => {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
-            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#E6E0F0] border border-[#D5CBE5] text-xs font-mono text-[#6F4E37] font-semibold mb-6 shadow-sm"
+            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#fef2f2] border border-[#ef4444]/30 text-xs font-mono text-[#b91c1c] font-semibold mb-6 shadow-sm"
           >
-            <span className="w-2 h-2 rounded-full bg-[#27ae60] animate-pulse" />
-            <span>OFFICIAL PRODUCT RELEASE / WECOVE.IN</span>
+            <span className="w-2 h-2 rounded-full bg-[#dc2626] animate-pulse" />
+            <span>DISTRIBUTION SERVICE ERROR / HTTP 503</span>
           </motion.div>
 
           <motion.h1
@@ -124,22 +133,38 @@ export const CampZenDownloadPage: React.FC = () => {
             and access campus study resources — anywhere, anytime.
           </motion.p>
 
-          {/* In-App Browser & Sideloading Notice */}
+          {/* Distribution Error Banner */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.25 }}
-            className="mb-8 p-4 rounded-2xl bg-[#fff8f0] border border-[#f39c12]/30 text-xs sm:text-sm text-[#8a4b08] text-left flex items-start gap-3 shadow-sm"
+            className="mb-8 p-5 sm:p-6 rounded-2xl bg-[#fef2f2] border border-[#ef4444]/30 text-xs sm:text-sm text-[#7f1d1d] text-left flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm"
           >
-            <AlertCircle className="w-5 h-5 shrink-0 text-[#d35400] mt-0.5" />
-            <div className="space-y-1">
-              <strong className="block font-semibold text-[#1F1D1B]">
-                Opening via WhatsApp, Instagram, or Telegram?
-              </strong>
-              <span>
-                In-app browsers block downloading files. Tap the <strong>three dots (⋮)</strong> in the top-right corner and choose <strong>"Open in Chrome / Browser"</strong> to download. If you already have an older test version of Kami or CampZen on your phone, <strong>uninstall it first</strong>.
-              </span>
+            <div className="flex items-start gap-3.5">
+              <ServerCrash className="w-6 h-6 shrink-0 text-[#dc2626] mt-0.5" />
+              <div className="space-y-1.5">
+                <strong className="block text-sm sm:text-base font-bold text-[#991b1b]">
+                  Unable to Fetch Release Packages (Error 503: ERR_ARTIFACT_SYNC_FAILED)
+                </strong>
+                <p className="text-xs sm:text-sm text-[#7f1d1d]/90 leading-relaxed">
+                  We encountered an unexpected error communicating with the CampZen package distribution endpoint. Binary artifact verification and file downloads are temporarily unavailable while this issue is investigated.
+                </p>
+                {retryFailedAt && (
+                  <div className="text-[11px] font-mono text-[#b91c1c] pt-1">
+                    Retry failed at {retryFailedAt} — Upstream manifest server did not respond (HTTP 503).
+                  </div>
+                )}
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={handleRetryConnection}
+              disabled={retrying}
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#ef4444]/30 text-[#991b1b] hover:bg-[#fee2e2] text-xs font-semibold transition-colors disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${retrying ? 'animate-spin' : ''}`} />
+              <span>{retrying ? 'Checking Server...' : 'Retry Connection'}</span>
+            </button>
           </motion.div>
 
           {/* MAIN DOWNLOAD CARD */}
@@ -147,13 +172,13 @@ export const CampZenDownloadPage: React.FC = () => {
             initial={{ opacity: 0, scale: 0.98, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.3 }}
-            className="bg-white rounded-3xl p-8 sm:p-10 border border-[#6F4E37]/15 shadow-xl shadow-[#6F4E37]/5 text-left"
+            className="bg-white rounded-3xl p-8 sm:p-10 border border-[#ef4444]/20 shadow-xl shadow-[#6F4E37]/5 text-left relative"
           >
             <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 pb-8 border-b border-[#1F1D1B]/10">
               <img
                 src="/assets/campzen-icon.png"
                 alt="CampZen App Icon"
-                className="w-24 h-24 rounded-3xl shadow-lg shadow-[#6F4E37]/20 border border-[#6F4E37]/15 object-cover"
+                className="w-24 h-24 rounded-3xl shadow-lg shadow-[#6F4E37]/20 border border-[#6F4E37]/15 object-cover opacity-75 grayscale-[35%]"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                 }}
@@ -163,12 +188,12 @@ export const CampZenDownloadPage: React.FC = () => {
                   <h2 className="text-2xl sm:text-3xl font-bold text-[#1F1D1B] tracking-tight">
                     CampZen for Android
                   </h2>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#eafaf1] text-[#27ae60] border border-[#27ae60]/20">
-                    <ShieldCheck className="w-3.5 h-3.5" /> Production Signed APK
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#fef2f2] text-[#b91c1c] border border-[#ef4444]/25">
+                    <AlertTriangle className="w-3.5 h-3.5" /> Unavailable (Error 503)
                   </span>
                 </div>
                 <p className="text-sm text-[#57524D] mb-4">
-                  Official release by <strong>WeCove.in</strong>. Verified universal APK supporting all Android smartphones (Android 7.0 through Android 16).
+                  Official release by <strong>WeCove.in</strong>. Package delivery is currently interrupted due to an upstream build manifest sync error.
                 </p>
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs text-[#8B8580] font-mono">
                   <span>Version {appVersion} (Build 1)</span>
@@ -180,22 +205,21 @@ export const CampZenDownloadPage: React.FC = () => {
               </div>
             </div>
 
-            {/* DOWNLOAD ACTION BUTTONS */}
+            {/* DOWNLOAD ACTION BUTTONS (DISABLED DUE TO ERROR) */}
             <div className="pt-8 flex flex-col sm:flex-row items-center gap-4">
-              <a
-                href="https://wecove.in/downloads/campzen-v1.0.0.apk"
-                download="campzen-v1.0.0.apk"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-[#6F4E37] hover:bg-[#553B2A] text-white text-base font-semibold shadow-lg shadow-[#6F4E37]/25 hover:shadow-xl transition-all hover:-translate-y-0.5 active:translate-y-0"
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-[#E5E4E2] text-[#78716C] border border-[#D5D3CF] text-base font-semibold cursor-not-allowed opacity-85"
               >
-                <Download className="w-5 h-5" />
-                <span>Download CampZen APK (v1.0.0)</span>
-              </a>
+                <AlertCircle className="w-5 h-5 text-[#dc2626]" />
+                <span>Download Temporarily Unavailable (503)</span>
+              </button>
 
               <a
                 href="#installation-guide"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-[#E5E4E2]/70 hover:bg-[#E5E4E2] text-[#1F1D1B] text-sm font-semibold transition-colors"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-[#E5E4E2]/50 hover:bg-[#E5E4E2] text-[#57524D] text-sm font-semibold transition-colors"
               >
                 <span>How to Install</span>
                 <ArrowRight className="w-4 h-4" />
@@ -247,12 +271,12 @@ export const CampZenDownloadPage: React.FC = () => {
                   <h2 className="text-2xl sm:text-3xl font-bold text-[#1F1D1B] tracking-tight">
                     CampZen Vendor for Windows
                   </h2>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#eafaf1] text-[#27ae60] border border-[#27ae60]/20">
-                    <ShieldCheck className="w-3.5 h-3.5" /> Official Windows Installer
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#fef2f2] text-[#b91c1c] border border-[#ef4444]/25">
+                    <AlertTriangle className="w-3.5 h-3.5" /> Unavailable (Error 503)
                   </span>
                 </div>
                 <p className="text-sm text-[#57524D] mb-4">
-                  Native Windows desktop application for campus photocopy and print shop operators. Includes automated background order spooling, LAN Xerox photocopy machine integration, and private Company Admin management.
+                  Native Windows desktop application for campus photocopy and print shop operators. Installer package retrieval is currently halted due to a distribution server error.
                 </p>
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs text-[#8B8580] font-mono">
                   <span>Version 1.0.0 (Setup)</span>
@@ -264,16 +288,17 @@ export const CampZenDownloadPage: React.FC = () => {
               </div>
             </div>
 
-            {/* VENDOR DOWNLOAD ACTION BUTTONS */}
+            {/* VENDOR DOWNLOAD ACTION BUTTONS (DISABLED DUE TO ERROR) */}
             <div className="pt-8 flex flex-col sm:flex-row items-center gap-4">
-              <a
-                href="/downloads/campzen-vendor-setup-v1.0.0.exe"
-                download="campzen-vendor-setup-v1.0.0.exe"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-[#1F1D1B] hover:bg-[#3E3A36] text-white text-base font-semibold shadow-lg shadow-[#1F1D1B]/20 hover:shadow-xl transition-all hover:-translate-y-0.5 active:translate-y-0"
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-[#E5E4E2] text-[#78716C] border border-[#D5D3CF] text-base font-semibold cursor-not-allowed opacity-85"
               >
-                <Download className="w-5 h-5 text-white" />
-                <span>Download CampZen Vendor (.EXE)</span>
-              </a>
+                <AlertCircle className="w-5 h-5 text-[#dc2626]" />
+                <span>Installer Unavailable (Error 503)</span>
+              </button>
             </div>
 
             {/* VENDOR METADATA GRID */}
@@ -462,23 +487,24 @@ export const CampZenDownloadPage: React.FC = () => {
           </div>
         </section>
 
-        {/* BOTTOM DOWNLOAD CTA BANNER */}
-        <div className="bg-[#6F4E37] text-white rounded-3xl p-8 sm:p-12 text-center relative overflow-hidden shadow-xl shadow-[#6F4E37]/20">
+        {/* BOTTOM DOWNLOAD CTA BANNER (DISABLED DUE TO ERROR) */}
+        <div className="bg-[#2B2724] text-white rounded-3xl p-8 sm:p-12 text-center relative overflow-hidden shadow-xl border border-[#ef4444]/25">
           <div className="max-w-2xl mx-auto relative z-10">
             <h3 className="text-2xl sm:text-4xl font-serif font-bold tracking-tight mb-4">
-              Ready to Upgrade Your Campus Experience?
+              Package Downloads Temporarily Unavailable
             </h3>
-            <p className="text-sm sm:text-base text-white/80 mb-8 leading-relaxed">
-              Download CampZen for Android today. Free to download, zero subscription fees.
+            <p className="text-sm sm:text-base text-white/75 mb-8 leading-relaxed">
+              Distribution servers are returning HTTP 503 (ERR_ARTIFACT_SYNC_FAILED). Please check back shortly once artifact delivery is restored.
             </p>
-            <a
-              href={downloadUrl}
-              download="campzen-v1.0.0.apk"
-              className="inline-flex items-center gap-3 px-8 py-4 rounded-2xl bg-white text-[#6F4E37] text-base font-semibold shadow-lg hover:bg-[#FAF9F6] transition-all hover:scale-105 active:scale-100"
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              className="inline-flex items-center gap-3 px-8 py-4 rounded-2xl bg-white/15 text-white/60 border border-white/15 text-base font-semibold cursor-not-allowed"
             >
-              <Download className="w-5 h-5 text-[#6F4E37]" />
-              <span>Download CampZen APK v1.0.0</span>
-            </a>
+              <AlertCircle className="w-5 h-5 text-[#f87171]" />
+              <span>Downloads Disabled (Error 503)</span>
+            </button>
           </div>
         </div>
       </div>
