@@ -1,7 +1,6 @@
 const express = require('express');
 const routes = require('./routes');
 const errorHandler = require('./middleware/error.middleware');
-const appKillSwitch = require('./middleware/killSwitch.middleware');
 
 const app = express();
 
@@ -30,9 +29,6 @@ app.use((req, res, next) => {
 
 // Enforce explicit payload body size limit to prevent memory exhaustion DoS
 app.use(express.json({ limit: '2mb' }));
-
-// Remote kill-switch controlled by APP_DISABLED env var
-app.use(appKillSwitch);
 
 // Mount the main API router
 app.use('/api', routes);
