@@ -257,7 +257,7 @@ export const CampZenDownloadPage: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs text-[#8B8580] font-mono">
                   <span>Version 1.0.0 (Setup)</span>
                   <span>•</span>
-                  <span>148 KB</span>
+                  <span>1.3 MB</span>
                   <span>•</span>
                   <span>Windows 10 / 11 (64-bit)</span>
                 </div>
@@ -292,7 +292,7 @@ export const CampZenDownloadPage: React.FC = () => {
               </div>
               <div className="bg-[#FAF9F6] p-3.5 rounded-xl border border-[#6F4E37]/10">
                 <span className="text-[#8B8580] block mb-1">Installer Hash</span>
-                <strong className="text-[#1F1D1B] font-mono truncate block" title="DC99964AD46E9A9BEF218D8375F6711D08387217DEEB5253E6C2994052DD096E">DC99964A...096E</strong>
+                <strong className="text-[#1F1D1B] font-mono truncate block" title="9DF5D69F50E2D721008FE83DA82E5FF788569A0E34021EC0D0CC424256CB78D0">9DF5D69F...78D0</strong>
               </div>
             </div>
           </motion.div>
