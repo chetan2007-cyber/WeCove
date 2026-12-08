@@ -40,17 +40,17 @@ const vendorSchema = new mongoose.Schema({
     },
     operatingHours: {
         open: { type: String, default: '09:00' }, // 24-hour format
-        close: { type: String, default: '18:00' },
+        close: { type: String, default: '16:00' },
         daysOpen: { type: [Number], default: [0, 1, 2, 3, 4, 5, 6] }
     },
     businessHours: {
-        monday: { open: { type: String, default: '09:00' }, close: { type: String, default: '20:00' }, isOpen: { type: Boolean, default: true } },
-        tuesday: { open: { type: String, default: '09:00' }, close: { type: String, default: '20:00' }, isOpen: { type: Boolean, default: true } },
-        wednesday: { open: { type: String, default: '09:00' }, close: { type: String, default: '20:00' }, isOpen: { type: Boolean, default: true } },
-        thursday: { open: { type: String, default: '09:00' }, close: { type: String, default: '20:00' }, isOpen: { type: Boolean, default: true } },
-        friday: { open: { type: String, default: '09:00' }, close: { type: String, default: '20:00' }, isOpen: { type: Boolean, default: true } },
-        saturday: { open: { type: String, default: '09:00' }, close: { type: String, default: '20:00' }, isOpen: { type: Boolean, default: true } },
-        sunday: { open: { type: String, default: '10:00' }, close: { type: String, default: '16:00' }, isOpen: { type: Boolean, default: false } }
+        monday: { open: { type: String, default: '09:00' }, close: { type: String, default: '16:00' }, isOpen: { type: Boolean, default: true } },
+        tuesday: { open: { type: String, default: '09:00' }, close: { type: String, default: '16:00' }, isOpen: { type: Boolean, default: true } },
+        wednesday: { open: { type: String, default: '09:00' }, close: { type: String, default: '16:00' }, isOpen: { type: Boolean, default: true } },
+        thursday: { open: { type: String, default: '09:00' }, close: { type: String, default: '16:00' }, isOpen: { type: Boolean, default: true } },
+        friday: { open: { type: String, default: '09:00' }, close: { type: String, default: '16:00' }, isOpen: { type: Boolean, default: true } },
+        saturday: { open: { type: String, default: '09:00' }, close: { type: String, default: '16:00' }, isOpen: { type: Boolean, default: true } },
+        sunday: { open: { type: String, default: '09:00' }, close: { type: String, default: '16:00' }, isOpen: { type: Boolean, default: false } }
     },
     storeTimezone: {
         type: String,
@@ -148,8 +148,8 @@ const vendorSchema = new mongoose.Schema({
     },
     source: {
         type: String,
-        enum: ['KAMI', 'GOOGLE'],
-        default: 'KAMI'
+        enum: ['KAMI', 'CAMPZEN', 'GOOGLE'],
+        default: 'CAMPZEN'
     }
 }, {
     timestamps: true
@@ -186,20 +186,33 @@ vendorSchema.methods.getEffectiveAvailability = function () {
     });
     const parts = formatter.formatToParts(now);
     const weekday = parts.find(p => p.type === 'weekday').value.toLowerCase();
-    const hour = parts.find(p => p.type === 'hour').value;
+    const rawHour = parts.find(p => p.type === 'hour').value;
+    const hour = rawHour === '24' ? '00' : rawHour;
     const minute = parts.find(p => p.type === 'minute').value;
     const currentTimeStr = `${hour}:${minute}`;
 
     const daySchedule = this.businessHours && this.businessHours[weekday];
-    if (daySchedule) {
-        if (!daySchedule.isOpen) {
+    if (daySchedule && (daySchedule.open || daySchedule.close || daySchedule.isOpen !== undefined)) {
+        if (daySchedule.isOpen === false) {
             return { isAvailable: false, status: 'CLOSED', reason: `Shop is closed on ${weekday.charAt(0).toUpperCase() + weekday.slice(1)}` };
         }
-        if (currentTimeStr < daySchedule.open || currentTimeStr > daySchedule.close) {
+        const openTime = daySchedule.open || this.operatingHours?.open || '09:00';
+        const closeTime = daySchedule.close || this.operatingHours?.close || '16:00';
+        if (currentTimeStr < openTime || currentTimeStr >= closeTime) {
             return {
                 isAvailable: false,
                 status: 'CLOSED',
-                reason: `Shop is closed. Operating hours are ${daySchedule.open} to ${daySchedule.close}`
+                reason: `Shop is closed. Operating hours are ${openTime} to ${closeTime} IST`
+            };
+        }
+    } else if (this.operatingHours) {
+        const openTime = this.operatingHours.open || '09:00';
+        const closeTime = this.operatingHours.close || '16:00';
+        if (currentTimeStr < openTime || currentTimeStr >= closeTime) {
+            return {
+                isAvailable: false,
+                status: 'CLOSED',
+                reason: `Shop is closed. Operating hours are ${openTime} to ${closeTime} IST`
             };
         }
     }
@@ -213,24 +226,17 @@ vendorSchema.methods.getEffectiveAvailability = function () {
         }
     }
 
-    // Check Print Agent Health: must have reported a heartbeat within the last 90 seconds
+    // Track Print Agent health as status metadata without blocking scheduled open hours
     const isAgentOnline = Boolean(
         this.printAgentOnline &&
         this.lastAgentHeartbeat &&
         (Date.now() - new Date(this.lastAgentHeartbeat).getTime() <= 90000)
     );
 
-    if (!isAgentOnline) {
-        return {
-            isAvailable: false,
-            status: 'OFFLINE',
-            reason: 'Shop print agent is currently offline. Orders cannot be automatically dispatched'
-        };
-    }
-
     return {
         isAvailable: true,
         status: 'OPEN',
+        printAgentOnline: isAgentOnline,
         reason: 'Shop is open and actively accepting orders'
     };
 };

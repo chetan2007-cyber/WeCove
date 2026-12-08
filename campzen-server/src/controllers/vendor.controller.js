@@ -26,7 +26,7 @@ const createVendor = async (req, res, next) => {
         // Attach the authenticated user's ID as the owner
         const vendorData = { ...req.body, ownerId: req.user.id };
         if (!vendorData.operatingHours) {
-            vendorData.operatingHours = { open: '09:00', close: '18:00', daysOpen: [0, 1, 2, 3, 4, 5, 6] };
+            vendorData.operatingHours = { open: '09:00', close: '16:00', daysOpen: [0, 1, 2, 3, 4, 5, 6] };
         } else if (!vendorData.operatingHours.daysOpen || vendorData.operatingHours.daysOpen.length === 0) {
             vendorData.operatingHours.daysOpen = [0, 1, 2, 3, 4, 5, 6];
         }
@@ -67,10 +67,11 @@ const getMyVendor = async (req, res, next) => {
                         coordinates: [76.6669, 12.3615]
                     },
                     operatingHours: {
-                        open: '08:00',
-                        close: '22:00',
+                        open: '09:00',
+                        close: '16:00',
                         daysOpen: [0, 1, 2, 3, 4, 5, 6]
                     },
+                    source: 'CAMPZEN',
                     status: 'active',
                     queueInfo: {
                         isAcceptingOrders: true,
@@ -143,19 +144,33 @@ const calculateDistanceMeters = (lat1, lon1, lat2, lon2) => {
     return Math.round(R * c);
 };
 
-// Utility: Check if shop is currently open based on local day and operating hours
-const isShopOpenNow = (operatingHours) => {
+// Utility: Check if shop is currently open based on store timezone (default Asia/Kolkata) and operating hours
+const isShopOpenNow = (operatingHours, storeTimezone = 'Asia/Kolkata') => {
     if (!operatingHours) return true;
     const now = new Date();
-    const currentDay = now.getDay();
+    const formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: storeTimezone || 'Asia/Kolkata',
+        weekday: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+    });
+    const parts = formatter.formatToParts(now);
+    const weekdayShort = parts.find(p => p.type === 'weekday')?.value?.toLowerCase();
+    const dayMap = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+    const currentDay = dayMap[weekdayShort] !== undefined ? dayMap[weekdayShort] : now.getDay();
+
     if (operatingHours.daysOpen && operatingHours.daysOpen.length > 0) {
         if (!operatingHours.daysOpen.includes(currentDay)) {
             return false;
         }
     }
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+    const rawHour = Number(parts.find(p => p.type === 'hour')?.value || 0);
+    const curHour = rawHour === 24 ? 0 : rawHour;
+    const curMin = Number(parts.find(p => p.type === 'minute')?.value || 0);
+    const currentMinutes = curHour * 60 + curMin;
     const [openH, openM] = (operatingHours.open || '09:00').split(':').map(Number);
-    const [closeH, closeM] = (operatingHours.close || '18:00').split(':').map(Number);
+    const [closeH, closeM] = (operatingHours.close || '16:00').split(':').map(Number);
     const openTotal = openH * 60 + openM;
     const closeTotal = closeH * 60 + closeM;
     return currentMinutes >= openTotal && currentMinutes < closeTotal;
@@ -169,11 +184,11 @@ const getVendors = async (req, res, next) => {
         const { collegeId, search, colorPrinting, binding, lat, lng } = req.query;
         const Order = require('../models/order.model');
 
-        // Authoritative partner rule: Genuine KAMI vendor, active, and approved
+        // Authoritative partner rule: Genuine CampZen/Kami vendor, active, and approved
         let query = {
             status: 'active',
             isApproved: true,
-            source: 'KAMI'
+            source: { $in: ['KAMI', 'CAMPZEN'] }
         };
 
         if (collegeId) query.collegeId = collegeId;
@@ -210,13 +225,13 @@ const getVendors = async (req, res, next) => {
         });
 
         // Strict authoritative eligibility rule:
-        // Must be active, approved, genuine KAMI source, and owned by a verified vendor_owner or admin
+        // Must be active, approved, genuine CampZen/Kami source, and owned by a verified vendor_owner or admin
         const eligibleVendors = populatedVendors.filter(v => {
             const owner = v.ownerId;
             return (
                 v.status === 'active' &&
                 v.isApproved === true &&
-                v.source === 'KAMI' &&
+                (v.source === 'KAMI' || v.source === 'CAMPZEN') &&
                 owner &&
                 owner.isVerified === true &&
                 (owner.role === 'vendor_owner' || owner.role === 'admin')
@@ -268,7 +283,10 @@ const getVendors = async (req, res, next) => {
             }
 
             const activeQueueCount = queueMap[vObj._id.toString()] || 0;
-            const isOpen = isShopOpenNow(vObj.operatingHours);
+            const effectiveAvailability = typeof v.getEffectiveAvailability === 'function'
+                ? v.getEffectiveAvailability()
+                : { isAvailable: isShopOpenNow(vObj.operatingHours, vObj.storeTimezone), status: 'OPEN', reason: '' };
+            const isOpen = effectiveAvailability.isAvailable;
             const ppm = vObj.capacity?.pagesPerMinute || 30;
             const machines = vObj.capacity?.machineCount || 1;
             const queueWaitMin = Math.ceil((activeQueueCount * 15) / machines);
@@ -341,15 +359,17 @@ const getVendorById = async (req, res, next) => {
             .populate('collegeId', 'name')
             .populate('ownerId', 'name email role isVerified');
 
-        if (!vendor || vendor.status !== 'active' || vendor.isApproved !== true || vendor.source !== 'KAMI' || !vendor.ownerId?.isVerified) {
-            return res.status(404).json({ success: false, message: 'Print shop not found or is not an active Kami partner.' });
+        if (!vendor || vendor.status !== 'active' || vendor.isApproved !== true || (vendor.source !== 'KAMI' && vendor.source !== 'CAMPZEN') || !vendor.ownerId?.isVerified) {
+            return res.status(404).json({ success: false, message: 'Print shop not found or is not an active CampZen partner.' });
         }
 
         const activeQueueCount = await Order.countDocuments({
             vendorId: vendor._id,
             status: { $in: ['ACCEPTED', 'PRINTING', 'FINISHING'] }
         });
-        const isOpen = isShopOpenNow(vendor.operatingHours);
+        const isOpen = typeof vendor.getEffectiveAvailability === 'function'
+            ? vendor.getEffectiveAvailability().isAvailable
+            : isShopOpenNow(vendor.operatingHours, vendor.storeTimezone);
         let rateCards = await RateCard.find({ vendorId: vendor._id });
         let finishingRates = await FinishingRate.find({ vendorId: vendor._id });
         if (rateCards.length === 0) {
@@ -392,23 +412,32 @@ const getVendorScheduleAndAvailability = async (req, res, next) => {
     try {
         const Order = require('../models/order.model');
         const vendor = await Vendor.findById(req.params.id).populate('ownerId', 'isVerified');
-        if (!vendor || vendor.status !== 'active' || vendor.isApproved !== true || vendor.source !== 'KAMI' || !vendor.ownerId?.isVerified) {
+        if (!vendor || vendor.status !== 'active' || vendor.isApproved !== true || (vendor.source !== 'KAMI' && vendor.source !== 'CAMPZEN') || !vendor.ownerId?.isVerified) {
             return res.status(404).json({ success: false, message: 'Print shop is not currently accepting orders' });
         }
 
         const { date, pageCount = 10, copies = 1 } = req.query;
+        const tz = vendor.storeTimezone || 'Asia/Kolkata';
         const now = new Date();
         const targetDate = date ? new Date(date) : new Date();
 
-        const isToday = targetDate.toDateString() === now.toDateString();
-        const isTomorrow = !isToday && targetDate > now;
+        const todayStr = now.toLocaleDateString('en-CA', { timeZone: tz });
+        const targetDateStr = targetDate.toLocaleDateString('en-CA', { timeZone: tz });
+        const isToday = targetDateStr === todayStr;
+        const isTomorrow = !isToday && targetDateStr > todayStr;
 
-        const dayOfWeek = targetDate.getDay();
+        const targetNoon = new Date(`${targetDateStr}T12:00:00+05:30`);
+        const weekdayShort = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(targetNoon).toLowerCase();
+        const weekdayLong = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(targetNoon).toLowerCase();
+        const dayMap = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+        const dayOfWeek = dayMap[weekdayShort] !== undefined ? dayMap[weekdayShort] : targetNoon.getDay();
+
+        const daySchedule = vendor.businessHours && vendor.businessHours[weekdayLong];
         const rawDays = vendor.operatingHours?.daysOpen;
         const daysOpen = (Array.isArray(rawDays) && rawDays.length > 0)
             ? rawDays
             : [0, 1, 2, 3, 4, 5, 6];
-        const isOpenDay = daysOpen.includes(dayOfWeek);
+        const isOpenDay = daySchedule ? daySchedule.isOpen !== false : daysOpen.includes(dayOfWeek);
 
         const schedulingFee = isTomorrow ? (vendor.schedulingFee?.nextDayFee || 15) : 0;
         const schedulingFeeReason = isTomorrow
@@ -421,7 +450,7 @@ const getVendorScheduleAndAvailability = async (req, res, next) => {
                 data: {
                     vendorId: vendor._id,
                     vendorName: vendor.name,
-                    date: targetDate.toISOString().split('T')[0],
+                    date: targetDateStr,
                     isToday,
                     isTomorrow,
                     isOpenDay: false,
@@ -447,34 +476,32 @@ const getVendorScheduleAndAvailability = async (req, res, next) => {
         const jobPrintMinutes = Math.max(2, Math.ceil((Number(pageCount) * Number(copies)) / effectiveThroughput));
         const totalWaitMinutes = queueWaitMinutes + jobPrintMinutes;
 
-        // Operating hours parsing
-        const [openH, openM] = (vendor.operatingHours?.open || '09:00').split(':').map(Number);
-        const [closeH, closeM] = (vendor.operatingHours?.close || '18:00').split(':').map(Number);
+        // Operating hours parsing in store timezone (Asia/Kolkata +05:30)
+        const openStr = daySchedule?.open || vendor.operatingHours?.open || '09:00';
+        const closeStr = daySchedule?.close || vendor.operatingHours?.close || '16:00';
+        const [openH, openM] = openStr.split(':').map(Number);
+        const [closeH, closeM] = closeStr.split(':').map(Number);
+        const pad2 = n => String(n).padStart(2, '0');
+
+        const slotCursor = new Date(`${targetDateStr}T${pad2(openH)}:${pad2(openM)}:00+05:30`);
+        const slotCloseLimit = new Date(`${targetDateStr}T${pad2(closeH)}:${pad2(closeM)}:00+05:30`);
 
         let earliestReadyTime;
         if (isToday) {
             earliestReadyTime = new Date(now.getTime() + totalWaitMinutes * 60000);
         } else {
-            earliestReadyTime = new Date(targetDate);
-            earliestReadyTime.setHours(openH, openM + jobPrintMinutes, 0, 0);
+            earliestReadyTime = new Date(slotCursor.getTime() + jobPrintMinutes * 60000);
         }
 
-        // Generate discrete slots (15-minute intervals)
         const slots = [];
-        const slotCursor = new Date(targetDate);
-        slotCursor.setHours(openH, openM, 0, 0);
-
-        const slotCloseLimit = new Date(targetDate);
-        slotCloseLimit.setHours(closeH, closeM, 0, 0);
-
         while (slotCursor < slotCloseLimit) {
             const nextCursor = new Date(slotCursor.getTime() + 15 * 60000);
-            const hours = slotCursor.getHours();
-            const minutes = slotCursor.getMinutes();
-            const ampm = hours >= 12 ? 'PM' : 'AM';
-            const formattedHours = hours % 12 || 12;
-            const formattedMinutes = minutes < 10 ? `0${minutes}` : minutes;
-            const timeLabel = `${formattedHours}:${formattedMinutes} ${ampm}`;
+            const timeLabel = slotCursor.toLocaleTimeString('en-US', {
+                timeZone: tz,
+                hour: 'numeric',
+                minute: '2-digit',
+                hour12: true
+            });
 
             let isAvailable = true;
             let unavailableReason = null;
@@ -485,7 +512,7 @@ const getVendorScheduleAndAvailability = async (req, res, next) => {
                     unavailableReason = 'Time slot has passed';
                 } else if (slotCursor < earliestReadyTime) {
                     isAvailable = false;
-                    unavailableReason = `Shop queue processing; earliest ready at ${earliestReadyTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+                    unavailableReason = `Shop queue processing; earliest ready at ${earliestReadyTime.toLocaleTimeString('en-US', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: true })}`;
                 }
             }
 
@@ -506,7 +533,7 @@ const getVendorScheduleAndAvailability = async (req, res, next) => {
             data: {
                 vendorId: vendor._id,
                 vendorName: vendor.name,
-                date: targetDate.toISOString().split('T')[0],
+                date: targetDateStr,
                 isToday,
                 isTomorrow,
                 isOpenDay: true,
@@ -514,7 +541,7 @@ const getVendorScheduleAndAvailability = async (req, res, next) => {
                 activeQueueCount,
                 queueWaitMinutes: totalWaitMinutes,
                 earliestReadyTime: earliestReadyTime.toISOString(),
-                earliestReadyTimeFormatted: earliestReadyTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                earliestReadyTimeFormatted: earliestReadyTime.toLocaleTimeString('en-US', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: true }),
                 schedulingFee,
                 schedulingFeeReason,
                 slots
@@ -1218,7 +1245,17 @@ const updateBusinessHours = async (req, res, next) => {
             return res.status(404).json({ success: false, message: 'Shop not found' });
         }
 
-        if (businessHours) vendor.businessHours = { ...vendor.businessHours, ...businessHours };
+        if (businessHours) {
+            vendor.businessHours = { ...vendor.businessHours, ...businessHours };
+            const refDay = businessHours.monday || businessHours.tuesday || Object.values(businessHours).find(d => d && d.isOpen);
+            if (refDay) {
+                vendor.operatingHours = {
+                    ...(vendor.operatingHours || {}),
+                    open: refDay.open || vendor.operatingHours?.open || '09:00',
+                    close: refDay.close || vendor.operatingHours?.close || '16:00'
+                };
+            }
+        }
         if (storeTimezone) vendor.storeTimezone = storeTimezone;
         if (holidayDates) vendor.holidayDates = holidayDates;
 

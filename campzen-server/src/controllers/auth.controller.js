@@ -121,9 +121,10 @@ const signup = async (req, res, next) => {
                                     },
                                     operatingHours: {
                                         open: '09:00',
-                                        close: '18:00',
+                                        close: '16:00',
                                         daysOpen: [0, 1, 2, 3, 4, 5, 6]
                                     },
+                                    source: 'CAMPZEN',
                                     status: 'pending_verification'
                                 });
                             } else if (shopName || shopAddress) {
@@ -210,9 +211,10 @@ const signup = async (req, res, next) => {
                             },
                             operatingHours: {
                                 open: '09:00',
-                                close: '18:00',
+                                close: '16:00',
                                 daysOpen: [0, 1, 2, 3, 4, 5, 6]
                             },
+                            source: 'CAMPZEN',
                             status: 'pending_verification'
                         });
                         console.log(`🏪 [Vendor Registered] Shop "${newShop.name}" created for owner ${newUser.email}`);
