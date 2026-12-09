@@ -292,7 +292,7 @@ export const CampZenDownloadPage: React.FC = () => {
               </div>
               <div className="bg-[#FAF9F6] p-3.5 rounded-xl border border-[#6F4E37]/10">
                 <span className="text-[#8B8580] block mb-1">Installer Hash</span>
-                <strong className="text-[#1F1D1B] font-mono truncate block" title="1450731A3430537AD212196B2529198F85831D412245DF03BF3B15FCED82F570">1450731A...F570</strong>
+                <strong className="text-[#1F1D1B] font-mono truncate block" title="F6CDBACB6AC341E0A4A5C73F7848DD85F2D3DAAC86B99922C3396E698C157BFE">F6CDBACB...7BFE</strong>
               </div>
             </div>
           </motion.div>
