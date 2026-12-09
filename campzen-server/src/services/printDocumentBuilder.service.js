@@ -383,6 +383,29 @@ async function buildPrintReadyPdf({ sourcePath, printJob, outputPath }) {
     };
 }
 
+/**
+ * Ensure original uploaded document exists on local disk by restoring from MongoDB Buffer if ephemeral storage wiped it.
+ */
+async function hydrateDocumentFileIfMissing(doc, uploadsDir = path.join(__dirname, '../../uploads')) {
+    if (!doc || !doc.storageKeyOriginal) {
+        throw new Error('Document or file storage key not found');
+    }
+    const targetPath = path.join(uploadsDir, doc.storageKeyOriginal);
+    if (fs.existsSync(targetPath)) {
+        return targetPath;
+    }
+    const Document = require('../models/document.model');
+    const fullDoc = doc.fileData && doc.fileData.length > 0
+        ? doc
+        : await Document.findById(doc._id).select('+fileData');
+    if (fullDoc && fullDoc.fileData && fullDoc.fileData.length > 0) {
+        fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+        fs.writeFileSync(targetPath, fullDoc.fileData);
+        return targetPath;
+    }
+    throw new Error(`Uploaded file missing on server storage (${doc.originalFilename || doc.storageKeyOriginal}). Please ask student to re-upload.`);
+}
+
 module.exports = {
     PAPER_DIMENSIONS,
     parsePageRangeList,
@@ -391,5 +414,6 @@ module.exports = {
     calculateExpectedOutput,
     normalizeSides,
     ensureSourcePdf,
-    buildPrintReadyPdf
+    buildPrintReadyPdf,
+    hydrateDocumentFileIfMissing
 };

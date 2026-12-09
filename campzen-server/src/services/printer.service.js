@@ -11,7 +11,8 @@ const OrderEvent = require('../models/orderEvent.model');
 const {
     buildPrintReadyPdf,
     calculateExpectedOutput,
-    normalizeSides
+    normalizeSides,
+    hydrateDocumentFileIfMissing
 } = require('./printDocumentBuilder.service');
 const informationSheetService = require('./informationSheet.service');
 
@@ -451,7 +452,7 @@ class PrinterService {
             throw new Error('Document or file storage key not found');
         }
 
-        const sourcePath = path.join(UPLOADS_DIR, doc.storageKeyOriginal);
+        const sourcePath = await hydrateDocumentFileIfMissing(doc, UPLOADS_DIR);
         const readyRelKey = path.join('print-ready', `${printJob._id}.pdf`);
         const readyAbsPath = path.join(UPLOADS_DIR, readyRelKey);
 

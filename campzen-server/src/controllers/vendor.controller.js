@@ -1116,8 +1116,36 @@ const agentHeartbeat = async (req, res, next) => {
 };
 
 /**
+ * Helper: Resolve a PrintJob by PrintJob ID OR Order ID and verify vendor authorization.
+ */
+async function resolveAuthorizedPrintJob(idOrOrderId, reqUser) {
+    const PrintJob = require('../models/printJob.model');
+    const Order = require('../models/order.model');
+
+    let job = await PrintJob.findById(idOrOrderId).catch(() => null);
+    if (!job) {
+        job = await PrintJob.findOne({ orderId: idOrOrderId }).catch(() => null);
+    }
+    if (!job) return { errorStatus: 404, errorMessage: 'Print job not found' };
+
+    const order = await Order.findById(job.orderId)
+        .populate('userId', 'name phone usn studentId rollNumber collegeName displayName');
+    if (!order) return { errorStatus: 404, errorMessage: 'Associated order not found' };
+
+    const vendor = await Vendor.findOne({
+        _id: order.vendorId,
+        ...(reqUser.role === 'admin' ? {} : { $or: [{ ownerId: reqUser._id }, { staffIds: reqUser._id }] })
+    });
+    if (!vendor && reqUser.role !== 'admin') {
+        return { errorStatus: 403, errorMessage: 'Not authorized for this shop print job' };
+    }
+
+    return { job, order, vendor };
+}
+
+/**
  * @desc    Get pending print jobs ready for physical release
- * @route   GET /api/vendor/agent/pending-jobs
+ * @route   GET /api/vendors/agent/pending-jobs
  * @access  Vendor / Agent
  */
 const getAgentPendingJobs = async (req, res, next) => {
@@ -1125,37 +1153,88 @@ const getAgentPendingJobs = async (req, res, next) => {
         const PrintJob = require('../models/printJob.model');
         const Order = require('../models/order.model');
 
-        const vendor = await Vendor.findOne({
-            $or: [{ ownerId: req.user._id }, { staffIds: req.user._id }]
-        });
+        const vendor = await Vendor.findOne(
+            req.user.role === 'admin' && req.query.vendorId
+                ? { _id: req.query.vendorId }
+                : { $or: [{ ownerId: req.user._id }, { staffIds: req.user._id }] }
+        );
         if (!vendor) {
             return res.status(404).json({ success: false, message: 'Shop not found' });
         }
 
-        // Find orders past the 60-second edit window in ready states
         const now = new Date();
-        const pendingJobs = await PrintJob.find({
+        // Eligible orders: paid / sent_to_shop / accepted AND past the 60s student editing deadline
+        const eligibleOrders = await Order.find({
             vendorId: vendor._id,
-            status: { $in: ['QUEUED', 'READY_FOR_AGENT', 'PROCESSING'] }
+            status: { $in: ['PAID', 'SENT_TO_SHOP', 'ACCEPTED'] },
+            isArchived: { $ne: true },
+            $or: [
+                { editWindowEndsAt: { $lte: now } },
+                { editWindowEndsAt: { $exists: false } },
+                { editWindowEndsAt: null }
+            ]
         })
-            .populate('orderId')
-            .populate('documentId')
+            .populate('userId', 'name phone usn studentId collegeName')
+            .populate('resourceId', 'title pageCount')
             .sort({ createdAt: 1 })
-            .limit(10);
+            .limit(25);
 
-        // Filter out orders still inside the 60s edit window
-        const eligibleJobs = pendingJobs.filter(pj => {
-            if (!pj.orderId) return false;
-            if (pj.orderId.editWindowEndsAt && new Date(pj.orderId.editWindowEndsAt) > now) {
-                return false; // Still editable by student!
-            }
-            return true;
+        if (eligibleOrders.length === 0) {
+            return res.status(200).json({ success: true, count: 0, jobs: [] });
+        }
+
+        const orderMap = new Map(eligibleOrders.map(o => [String(o._id), o]));
+        const includeRetryable = req.query.includeRetryable === 'true';
+        const allowedStates = includeRetryable
+            ? ['CREATED', 'VALIDATED', 'READY_FOR_AGENT', 'SUBMISSION_FAILED', 'PRINTER_OFFLINE']
+            : ['CREATED', 'VALIDATED', 'READY_FOR_AGENT'];
+
+        const printJobs = await PrintJob.find({
+            orderId: { $in: eligibleOrders.map(o => o._id) },
+            executionState: { $in: allowedStates }
+        })
+            .populate('documentId', 'originalFilename pageCount mimeType storageKeyOriginal')
+            .sort({ createdAt: 1 })
+            .limit(20);
+
+        const jobs = printJobs.map(pj => {
+            const ord = orderMap.get(String(pj.orderId));
+            const doc = pj.documentId;
+            return {
+                _id: pj._id,
+                printJobId: pj._id,
+                orderId: ord._id,
+                orderNumber: ord.orderNumber || String(ord._id),
+                orderStatus: ord.status,
+                executionState: pj.executionState,
+                submissionCount: pj.submissionCount || 0,
+                submissionIdempotencyKey: pj.submissionIdempotencyKey || `pj_${pj._id}`,
+                documentName: ord.resourceId?.title || doc?.originalFilename || 'Print Document.pdf',
+                studentName: ord.userId?.name || 'Student',
+                originalPageCount: pj.originalPageCount || doc?.pageCount || ord.resourceId?.pageCount || 1,
+                finalPrintReadyPageCount: pj.finalPrintReadyPageCount || pj.originalPageCount || doc?.pageCount || 1,
+                informationSheetType: pj.informationSheetType || ord.informationSheetType || 'plain',
+                infoSheetPath: `/api/vendors/agent/jobs/${pj._id}/info-sheet`,
+                documentPath: `/api/vendors/agent/jobs/${pj._id}/document`,
+                printSettings: {
+                    copies: pj.copies || 1,
+                    colorMode: pj.colorMode || 'B&W',
+                    sides: pj.sides || 'single',
+                    paperSize: pj.paperSize || 'A4',
+                    pagesPerSheet: pj.pagesPerSheet || 1,
+                    nUpOrientation: pj.nUpOrientation || 'none',
+                    sheetOrientation: pj.sheetOrientation || pj.orientation || 'portrait',
+                    orientation: pj.sheetOrientation || pj.orientation || 'portrait',
+                    pageRange: pj.pageRange || 'all',
+                    finishing: pj.finishing || 'none'
+                }
+            };
         });
 
         res.status(200).json({
             success: true,
-            count: eligibleJobs.length,
-            jobs: eligibleJobs
+            count: jobs.length,
+            jobs
         });
     } catch (error) {
         next(error);
@@ -1163,33 +1242,233 @@ const getAgentPendingJobs = async (req, res, next) => {
 };
 
 /**
- * @desc    Update Print Job Status from Windows Agent
- * @route   POST /api/vendor/agent/jobs/:id/status
+ * @desc    Download authoritative Front Information Sheet PDF for an agent print job
+ * @route   GET /api/vendors/agent/jobs/:id/info-sheet
+ * @access  Vendor / Agent
+ */
+const downloadAgentInfoSheet = async (req, res, next) => {
+    try {
+        const fs = require('fs');
+        const path = require('path');
+        const Document = require('../models/document.model');
+        const informationSheetService = require('../services/informationSheet.service');
+
+        const { job, order, vendor, errorStatus, errorMessage } = await resolveAuthorizedPrintJob(req.params.id, req.user);
+        if (errorStatus) return res.status(errorStatus).json({ success: false, message: errorMessage });
+
+        if (req.query.preview !== 'true' && order.editWindowEndsAt && new Date(order.editWindowEndsAt).getTime() > Date.now()) {
+            return res.status(409).json({
+                success: false,
+                errorCode: 'ORDER_IN_EDIT_WINDOW',
+                message: 'Order is still inside the 60-second student editing window.'
+            });
+        }
+
+        const uploadsDir = path.join(__dirname, '../../uploads');
+        let key = order.informationSheetKey || job.informationSheetKey;
+        let absPath = key ? path.join(uploadsDir, key) : null;
+
+        if (!absPath || !fs.existsSync(absPath)) {
+            const doc = await Document.findById(job.documentId);
+            if (!doc) {
+                return res.status(404).json({ success: false, message: 'Original document not found for information sheet' });
+            }
+            const sheetInfo = await informationSheetService.generateAndSaveInformationSheet({
+                order: {
+                    ...order.toObject(),
+                    userName: order.userId ? (order.userId.name || order.userId.displayName) : undefined,
+                    userPhone: order.userId ? order.userId.phone : undefined,
+                    userUSN: order.userId ? (order.userId.usn || order.userId.studentId || order.userId.rollNumber) : undefined,
+                    collegeName: order.userId ? order.userId.collegeName : undefined,
+                    vendorName: vendor ? (vendor.shopName || vendor.name) : undefined
+                },
+                document: doc,
+                printJob: job
+            });
+            key = sheetInfo.relativeKey;
+            absPath = sheetInfo.absolutePath;
+            order.informationSheetKey = key;
+            order.informationSheetType = sheetInfo.sheetType;
+            order.informationSheetGeneratedAt = new Date();
+            await order.save();
+            job.informationSheetKey = key;
+            job.informationSheetType = sheetInfo.sheetType;
+            await job.save();
+        }
+
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `inline; filename="infosheet-${order.orderNumber || order._id}.pdf"`);
+        return fs.createReadStream(absPath).pipe(res);
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * @desc    Build & download 1-copy Print-Ready PDF (with N-Up, range & rotations applied)
+ * @route   GET /api/vendors/agent/jobs/:id/document
+ * @access  Vendor / Agent
+ */
+const downloadAgentDocument = async (req, res, next) => {
+    try {
+        const fs = require('fs');
+        const path = require('path');
+        const Document = require('../models/document.model');
+        const { buildPrintReadyPdf, hydrateDocumentFileIfMissing } = require('../services/printDocumentBuilder.service');
+
+        const { job, order, errorStatus, errorMessage } = await resolveAuthorizedPrintJob(req.params.id, req.user);
+        if (errorStatus) return res.status(errorStatus).json({ success: false, message: errorMessage });
+
+        if (req.query.preview !== 'true' && order.editWindowEndsAt && new Date(order.editWindowEndsAt).getTime() > Date.now()) {
+            return res.status(409).json({
+                success: false,
+                errorCode: 'ORDER_IN_EDIT_WINDOW',
+                message: 'Order is still inside the 60-second student editing window.'
+            });
+        }
+
+        const doc = await Document.findById(job.documentId);
+        if (!doc) {
+            return res.status(404).json({ success: false, message: 'Document record not found' });
+        }
+
+        const uploadsDir = path.join(__dirname, '../../uploads');
+        const sourcePath = await hydrateDocumentFileIfMissing(doc, uploadsDir);
+        const readyRelKey = path.join('print-ready', `${job._id}.pdf`);
+        const readyAbsPath = path.join(uploadsDir, readyRelKey);
+
+        const prepared = await buildPrintReadyPdf({
+            sourcePath,
+            printJob: job,
+            outputPath: readyAbsPath
+        });
+
+        await job.updateOne({
+            $set: {
+                originalPageCount: prepared.originalPageCount,
+                finalPrintReadyPageCount: prepared.finalPrintReadyPageCount,
+                expectedSheets: prepared.expectedSheets,
+                expectedImpressions: prepared.expectedImpressions,
+                printReadyStorageKey: readyRelKey
+            }
+        });
+
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('X-CampZen-Pages-Per-Copy', String(prepared.finalPrintReadyPageCount || 1));
+        res.setHeader('Content-Disposition', `inline; filename="print-ready-${order.orderNumber || job._id}.pdf"`);
+        return fs.createReadStream(readyAbsPath).pipe(res);
+    } catch (error) {
+        if (error.message && error.message.includes('Uploaded file missing')) {
+            return res.status(404).json({ success: false, errorCode: 'DOCUMENT_FILE_MISSING', message: error.message });
+        }
+        next(error);
+    }
+};
+
+/**
+ * @desc    Update Print Job Status from Windows Agent (with atomic SUBMITTING lease claim)
+ * @route   POST /api/vendors/agent/jobs/:id/status
  * @access  Vendor / Agent
  */
 const updateAgentJobStatus = async (req, res, next) => {
     try {
+        const crypto = require('crypto');
         const PrintJob = require('../models/printJob.model');
         const Order = require('../models/order.model');
-        const { status, spoolerJobId, printerName, error: errDetail } = req.body;
+        const OrderEvent = require('../models/orderEvent.model');
 
-        const job = await PrintJob.findById(req.params.id);
-        if (!job) {
-            return res.status(404).json({ success: false, message: 'Print job not found' });
+        const {
+            status,
+            executionState: rawExecState,
+            spoolerJobId,
+            printerName,
+            errorCode,
+            error: errDetail,
+            errorMessage,
+            forceRetry
+        } = req.body;
+
+        const { job, order, errorStatus, errorMessage: authErr } = await resolveAuthorizedPrintJob(req.params.id, req.user);
+        if (errorStatus) return res.status(errorStatus).json({ success: false, message: authErr });
+
+        const stateAliasMap = {
+            QUEUED: 'READY_FOR_AGENT',
+            PROCESSING: 'SUBMITTING',
+            SPOOLED: 'ACCEPTED_BY_SPOOLER'
+        };
+        const rawTarget = (rawExecState || status || '').toString().trim().toUpperCase();
+        const nextState = stateAliasMap[rawTarget] || rawTarget;
+
+        let updatedJob = job;
+
+        if (nextState === 'SUBMITTING') {
+            const claimable = forceRetry
+                ? ['CREATED', 'VALIDATED', 'READY_FOR_AGENT', 'SUBMISSION_FAILED', 'PRINTER_OFFLINE', 'RECONCILIATION_REQUIRED']
+                : ['CREATED', 'VALIDATED', 'READY_FOR_AGENT'];
+            const now = new Date();
+            const claimed = await PrintJob.findOneAndUpdate(
+                {
+                    _id: job._id,
+                    $or: [
+                        { executionState: { $in: claimable } },
+                        { executionState: 'SUBMITTING', leaseExpiresAt: { $lte: now } }
+                    ]
+                },
+                {
+                    $set: {
+                        executionState: 'SUBMITTING',
+                        activeLeaseId: crypto.randomUUID(),
+                        leaseExpiresAt: new Date(Date.now() + 120000),
+                        printerId: printerName || job.printerId || 'Windows Printer',
+                        submittedAt: now,
+                        lastErrorCode: null,
+                        lastErrorMessage: null
+                    },
+                    $inc: { submissionCount: 1 }
+                },
+                { returnDocument: 'after' }
+            );
+            if (!claimed) {
+                return res.status(409).json({
+                    success: false,
+                    alreadyClaimed: true,
+                    executionState: job.executionState,
+                    message: `Print job is currently in state ${job.executionState} and cannot be auto-claimed.`
+                });
+            }
+            updatedJob = claimed;
+        } else {
+            const updates = {};
+            if (nextState) updates.executionState = nextState;
+            if (spoolerJobId !== undefined) updates.spoolerJobId = Number(spoolerJobId) || null;
+            if (printerName) updates.printerId = printerName;
+            if (errorCode) updates.lastErrorCode = String(errorCode);
+            if (errDetail || errorMessage) updates.lastErrorMessage = String(errorMessage || errDetail);
+            if (nextState === 'ACCEPTED_BY_SPOOLER') updates.acceptedBySpoolerAt = new Date();
+            if (nextState === 'COMPLETED') updates.completedAt = new Date();
+            if (['ACCEPTED_BY_SPOOLER', 'PRINTED_PENDING_QC', 'COMPLETED', 'SUBMISSION_FAILED', 'PRINTER_OFFLINE'].includes(nextState)) {
+                updates.activeLeaseId = null;
+            }
+            updatedJob = await PrintJob.findByIdAndUpdate(job._id, { $set: updates }, { returnDocument: 'after' });
         }
 
-        if (status) job.status = status;
-        if (spoolerJobId) job.spoolerJobId = spoolerJobId;
-        if (printerName) job.printerName = printerName;
-        if (errDetail) job.errorMessage = errDetail;
-
-        await job.save();
-
-        if (status === 'SPOOLED' || status === 'COMPLETED') {
-            await Order.findByIdAndUpdate(job.orderId, { status: 'PRINTING' });
+        // Advance order to PRINTING automatically when accepted by Windows Print Spooler
+        if (['ACCEPTED_BY_SPOOLER', 'PRINT_STATUS_PENDING', 'PRINTED_PENDING_QC', 'COMPLETED'].includes(nextState)) {
+            if (['PAID', 'SENT_TO_SHOP', 'ACCEPTED'].includes(order.status)) {
+                const prevStatus = order.status;
+                order.status = 'PRINTING';
+                await order.save();
+                await OrderEvent.create({
+                    orderId: order._id,
+                    fromStatus: prevStatus,
+                    toStatus: 'PRINTING',
+                    actorId: req.user._id,
+                    note: `Automatically spooled to ${printerName || updatedJob.printerId || 'Windows Printer'}${spoolerJobId ? ` (Spooler Job #${spoolerJobId})` : ''}`
+                });
+            }
         }
 
-        res.status(200).json({ success: true, job });
+        res.status(200).json({ success: true, job: updatedJob, orderStatus: order.status });
     } catch (error) {
         next(error);
     }
@@ -1333,6 +1612,8 @@ module.exports = {
     registerShopDevice,
     agentHeartbeat,
     getAgentPendingJobs,
+    downloadAgentInfoSheet,
+    downloadAgentDocument,
     updateAgentJobStatus,
     toggleShopAvailability,
     updateBusinessHours,

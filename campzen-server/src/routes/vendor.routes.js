@@ -18,6 +18,8 @@ const {
     agentHeartbeat,
     getAgentPendingJobs,
     updateAgentJobStatus,
+    downloadAgentInfoSheet,
+    downloadAgentDocument,
     toggleShopAvailability,
     updateBusinessHours,
     saveConfiguredPrinters
@@ -53,6 +55,8 @@ router.delete('/finishing-rates/:id', authorize('vendor_owner', 'admin'), delete
 router.post('/devices/register', authorize('vendor_owner', 'admin'), registerShopDevice);
 router.post('/agent/heartbeat', authorize('vendor_owner', 'vendor_staff', 'admin'), agentHeartbeat);
 router.get('/agent/pending-jobs', authorize('vendor_owner', 'vendor_staff', 'admin'), getAgentPendingJobs);
+router.get('/agent/jobs/:id/info-sheet', authorize('vendor_owner', 'vendor_staff', 'admin'), downloadAgentInfoSheet);
+router.get('/agent/jobs/:id/document', authorize('vendor_owner', 'vendor_staff', 'admin'), downloadAgentDocument);
 router.post('/agent/jobs/:id/status', authorize('vendor_owner', 'vendor_staff', 'admin'), updateAgentJobStatus);
 router.post('/availability/toggle', authorize('vendor_owner', 'admin'), toggleShopAvailability);
 router.put('/business-hours', authorize('vendor_owner', 'admin'), updateBusinessHours);

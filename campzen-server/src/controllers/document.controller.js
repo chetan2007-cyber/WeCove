@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const Document = require('../models/document.model');
 const { processDocument } = require('../services/document.service');
 
@@ -13,11 +15,21 @@ const uploadDocument = async (req, res, next) => {
         const expiryDate = new Date();
         expiryDate.setDate(expiryDate.getDate() + 7);
 
+        let fileBuffer = null;
+        try {
+            if (req.file.path && fs.existsSync(req.file.path)) {
+                fileBuffer = fs.readFileSync(req.file.path);
+            }
+        } catch (readErr) {
+            console.warn('[Upload] Could not buffer uploaded file for Mongo persistence:', readErr.message);
+        }
+
         const document = await Document.create({
             userId: req.user.id,
             originalFilename: req.file.originalname,
             mimeType: req.file.mimetype,
             storageKeyOriginal: req.file.filename,
+            fileData: fileBuffer,
             fileSize: req.file.size,
             expiresAt: expiryDate
         });
@@ -117,9 +129,6 @@ const deleteDocument = async (req, res, next) => {
     }
 };
 
-const path = require('path');
-const fs = require('fs');
-
 // @desc    Get rendered page preview image
 // @route   GET /api/documents/:id/pages/:pageNumber/preview
 // @access  Private
@@ -184,7 +193,13 @@ const downloadDocumentFile = async (req, res, next) => {
 
         const filePath = path.join(__dirname, '../../uploads', document.storageKeyOriginal);
         if (!fs.existsSync(filePath)) {
-            return res.status(404).json({ success: false, message: 'File not found on server' });
+            const docWithData = await Document.findById(document._id).select('+fileData');
+            if (docWithData && docWithData.fileData && docWithData.fileData.length > 0) {
+                fs.mkdirSync(path.dirname(filePath), { recursive: true });
+                fs.writeFileSync(filePath, docWithData.fileData);
+            } else {
+                return res.status(404).json({ success: false, message: 'File not found on server' });
+            }
         }
 
         res.setHeader('Content-Type', document.mimeType || 'application/pdf');

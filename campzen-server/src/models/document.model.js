@@ -12,6 +12,7 @@ const documentSchema = new mongoose.Schema({
     // The abstracted key to find the file (e.g., local filename or S3 object key)
     storageKeyOriginal: { type: String, required: true },
     storageKeyPdf: { type: String }, // For when we convert DOCX/PPTX to PDF later
+    fileData: { type: Buffer, select: false }, // Persistent copy so ephemeral container restarts never lose uploads
 
     pageCount: { type: Number },
     fileSize: { type: Number, required: true },
