@@ -4,13 +4,20 @@ const connectDB = require('./config/db');
 const mongoose = require('mongoose');
 const { startCronJobs } = require('./services/cron.service');
 const printerService = require('./services/printer.service');
+const { ensureDefaultCategories } = require('./utils/defaultCategories.util');
 
 startCronJobs();
 
 const PORT = process.env.PORT || 5000;
 
 // Connect to Database first, then start the server
-connectDB().then(() => {
+connectDB().then(async () => {
+    try {
+        await ensureDefaultCategories();
+    } catch (seedErr) {
+        console.warn('[Seed] Default categories check notice:', seedErr.message);
+    }
+
     // Start automated physical printer background listener
     printerService.startAutoPrintWatcher(3000);
 

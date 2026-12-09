@@ -34,6 +34,9 @@ const getCategories = async (req, res, next) => {
     try {
         const { tree, listingType, parentId, level, includeDisabled, search } = req.query;
 
+        // Auto-seed default campus marketplace categories if collection is empty
+        await ensureDefaultCategories();
+
         const query = {};
 
         if (includeDisabled !== 'true') {

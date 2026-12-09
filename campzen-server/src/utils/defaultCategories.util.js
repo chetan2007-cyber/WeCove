@@ -238,11 +238,16 @@ const seedCategoriesRecursive = async (nodes, parentId = null, level = 0) => {
     }
 };
 
+let activeSeedPromise = null;
+
 const ensureDefaultCategories = async () => {
     const count = await Category.countDocuments();
-    if (count === 0) {
-        await seedCategoriesRecursive(INITIAL_CATEGORY_TREE);
+    if (count > 0) return;
+    if (!activeSeedPromise) {
+        activeSeedPromise = seedCategoriesRecursive(INITIAL_CATEGORY_TREE)
+            .finally(() => { activeSeedPromise = null; });
     }
+    await activeSeedPromise;
 };
 
 module.exports = {
