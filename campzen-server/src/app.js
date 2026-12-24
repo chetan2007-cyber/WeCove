@@ -1,6 +1,7 @@
 const express = require('express');
 const routes = require('./routes');
 const errorHandler = require('./middleware/error.middleware');
+const { createRateLimiter } = require('./middleware/rateLimit.middleware');
 
 const app = express();
 
@@ -20,7 +21,7 @@ app.use((req, res, next) => {
     // CORS headers
     res.header('Access-Control-Allow-Origin', '*');
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, x-kami-webhook-secret');
+    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, x-campzen-webhook-secret, x-razorpay-signature');
     if (req.method === 'OPTIONS') {
         return res.sendStatus(200);
     }
@@ -29,6 +30,12 @@ app.use((req, res, next) => {
 
 // Enforce explicit payload body size limit to prevent memory exhaustion DoS
 app.use(express.json({ limit: '2mb' }));
+
+// Global & auth rate limiters
+const authLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 60, keyPrefix: 'auth', message: 'Too many authentication attempts. Please try again shortly.' });
+const apiLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 240, keyPrefix: 'api' });
+app.use('/api/auth', authLimiter);
+app.use('/api', apiLimiter);
 
 // Mount the main API router
 app.use('/api', routes);

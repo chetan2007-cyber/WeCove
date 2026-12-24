@@ -1,4 +1,4 @@
-const fs = require('fs');
+﻿const fs = require('fs');
 const path = require('path');
 const { PDFDocument, rgb, StandardFonts } = require('pdf-lib');
 
@@ -12,7 +12,7 @@ if (!fs.existsSync(INFO_SHEETS_DIR)) {
 
 /**
  * Determine the authoritative information sheet type based strictly on original document page count.
- * 1–5 pages: 'plain'
+ * 1â€“5 pages: 'plain'
  * 6+ pages: 'creative'
  *
  * @param {number} originalPageCount
@@ -76,7 +76,7 @@ function truncateText(text, maxChars = 60) {
  * Design requirements:
  * - Clean white background, crisp black text.
  * - Table-based structured layout.
- * - Kami branding.
+ * - CampZen branding.
  * - Masked phone number, student name, USN.
  * - Complete order, document, print specs, finishing, and vendor information.
  * - A4 format (595.28 x 841.89 pt).
@@ -89,13 +89,13 @@ async function generatePlainSheet(orderData, docData, printJobData) {
     const fontRegular = await doc.embedFont(StandardFonts.Helvetica);
     const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
 
-    // Color palette - Clean monochrome with subtle charcoal and Kami red accent
+    // Color palette - Clean monochrome with subtle charcoal and CampZen accent accent
     const colorBlack = rgb(0.1, 0.1, 0.1);
     const colorCharcoal = rgb(0.3, 0.3, 0.3);
     const colorLightGray = rgb(0.92, 0.92, 0.92);
     const colorBorder = rgb(0.75, 0.75, 0.75);
     const colorWhite = rgb(1, 1, 1);
-    const colorKamiRed = rgb(0.79, 0.16, 0.16);
+    const colorAccent = rgb(0.79, 0.16, 0.16);
 
     const margin = 40;
     const contentWidth = width - (margin * 2);
@@ -111,13 +111,13 @@ async function generatePlainSheet(orderData, docData, printJobData) {
         color: colorWhite
     });
 
-    // Top Kami brand bar
+    // Top CampZen brand bar
     page.drawRectangle({
         x: margin,
         y: height - margin - 6,
         width: contentWidth,
         height: 6,
-        color: colorKamiRed
+        color: colorAccent
     });
 
     // Header block
@@ -127,7 +127,7 @@ async function generatePlainSheet(orderData, docData, printJobData) {
         y: curY,
         size: 20,
         font: fontBold,
-        color: colorKamiRed
+        color: colorAccent
     });
 
     page.drawText('ORDER INFORMATION SHEET', {
@@ -138,7 +138,7 @@ async function generatePlainSheet(orderData, docData, printJobData) {
         color: colorBlack
     });
 
-    page.drawText('STANDARD DISPATCH · 1–5 ORIGINAL PAGES TIER', {
+    page.drawText('STANDARD DISPATCH Â· 1â€“5 ORIGINAL PAGES TIER', {
         x: margin + 80,
         y: curY - 14,
         size: 8,
@@ -253,7 +253,7 @@ async function generatePlainSheet(orderData, docData, printJobData) {
     curY = drawTableRow('Contact (Masked)', studentPhone, curY, false);
     const collegeName = orderData.collegeName || (orderData.userId && orderData.userId.collegeName) || 'CampZen Campus Center';
     curY = drawTableRow('Campus / College', collegeName, curY, true);
-    curY = drawTableRow('Fulfillment Method', `${fulfillment} · ${pickupCode}`, curY, false);
+    curY = drawTableRow('Fulfillment Method', `${fulfillment} Â· ${pickupCode}`, curY, false);
     curY = drawTableRow('Order Placed At', orderDate, curY, true);
 
     // --- Section 2: DOCUMENT & PRINT SPECIFICATIONS ---
@@ -268,7 +268,7 @@ async function generatePlainSheet(orderData, docData, printJobData) {
     const nUpLayout = Number(printJobData.pagesPerSheet) > 1
         ? `${printJobData.pagesPerSheet}-Up (${(printJobData.nUpOrientation || 'horizontal').toUpperCase()})`
         : '1-Up (Standard)';
-    const paper = `${printJobData.paperSize || 'A4'} · ${printJobData.paperType || '70gsm'} Standard (${printJobData.sheetOrientation || printJobData.orientation || 'portrait'})`;
+    const paper = `${printJobData.paperSize || 'A4'} Â· ${printJobData.paperType || '70gsm'} Standard (${printJobData.sheetOrientation || printJobData.orientation || 'portrait'})`;
 
     curY = drawTableRow('Document Name', docTitle, curY, false);
     curY = drawTableRow('Original Document Pages', origPages, curY, true);
@@ -329,7 +329,7 @@ async function generatePlainSheet(orderData, docData, printJobData) {
         color: colorBorder
     });
 
-    page.drawText('CampZen Campus Reprographics System by WeCove.in · Production & Identification Component', {
+    page.drawText('CampZen Campus Reprographics System by WeCove.in Â· Production & Identification Component', {
         x: margin + 15,
         y: footerY + 6,
         size: 7.5,
@@ -337,7 +337,7 @@ async function generatePlainSheet(orderData, docData, printJobData) {
         color: colorCharcoal
     });
 
-    page.drawText('Keep attached to document until student counter handover · Masked PII compliant', {
+    page.drawText('Keep attached to document until student counter handover Â· Masked PII compliant', {
         x: margin + 15,
         y: footerY - 5,
         size: 7,
@@ -370,7 +370,7 @@ async function generateCreativeSheet(orderData, docData, printJobData) {
     // Color palette - Modern bold crimson, deep navy/charcoal, high-contrast borders
     const colorBlack = rgb(0.08, 0.08, 0.08);
     const colorCharcoal = rgb(0.25, 0.25, 0.28);
-    const colorKamiRed = rgb(0.82, 0.16, 0.16);
+    const colorAccent = rgb(0.82, 0.16, 0.16);
     const colorDarkNavy = rgb(0.1, 0.15, 0.25);
     const colorCardBg = rgb(0.96, 0.96, 0.98);
     const colorWhite = rgb(1, 1, 1);
@@ -428,7 +428,7 @@ async function generateCreativeSheet(orderData, docData, printJobData) {
         color: rgb(0.9, 0.9, 0.9)
     });
 
-    page.drawText('6+ Original Pages Personal Cover · Printed for High-Yield Performance', {
+    page.drawText('6+ Original Pages Personal Cover Â· Printed for High-Yield Performance', {
         x: margin + 140,
         y: bannerY + 38,
         size: 8,
@@ -443,7 +443,7 @@ async function generateCreativeSheet(orderData, docData, printJobData) {
         y: bannerY + 20,
         width: 145,
         height: 40,
-        color: colorKamiRed
+        color: colorAccent
     });
 
     page.drawText('DISPATCH ID', {
@@ -481,7 +481,7 @@ async function generateCreativeSheet(orderData, docData, printJobData) {
         y: curY - 20,
         size: 9.5,
         font: fontBold,
-        color: colorKamiRed
+        color: colorAccent
     });
 
     page.drawText('Document contains high-density study material. 100% submission ready.', {
@@ -636,7 +636,7 @@ async function generateCreativeSheet(orderData, docData, printJobData) {
             y: curY - 73,
             size: 18,
             font: fontBold,
-            color: colorKamiRed
+            color: colorAccent
         });
     });
 
@@ -681,7 +681,7 @@ async function generateCreativeSheet(orderData, docData, printJobData) {
     const nUpText = Number(printJobData.pagesPerSheet) > 1
         ? `${printJobData.pagesPerSheet}-Up (${(printJobData.nUpOrientation || 'horizontal').toUpperCase()})`
         : '1-Up Standard';
-    const paperSpec = `${printJobData.paperSize || 'A4'} · Standard 70gsm (${printJobData.sheetOrientation || printJobData.orientation || 'portrait'})`;
+    const paperSpec = `${printJobData.paperSize || 'A4'} Â· Standard 70gsm (${printJobData.sheetOrientation || printJobData.orientation || 'portrait'})`;
     const campusName = orderData.collegeName || (orderData.userId && orderData.userId.collegeName) || 'CampZen Campus Center';
 
     const specRows = [
@@ -690,7 +690,7 @@ async function generateCreativeSheet(orderData, docData, printJobData) {
         ['Pages Per Sheet / N-Up', nUpText],
         ['Paper & Orientation', paperSpec],
         ['Finishing Option', finishingDesc],
-        ['Print Partner & Campus', `${truncateText(shopName, 26)} · ${truncateText(campusName, 24)}`],
+        ['Print Partner & Campus', `${truncateText(shopName, 26)} Â· ${truncateText(campusName, 24)}`],
         ['Student Notes', orderData.notes ? truncateText(orderData.notes, 55) : 'None']
     ];
 
@@ -739,12 +739,12 @@ async function generateCreativeSheet(orderData, docData, printJobData) {
         color: colorCharcoal
     });
 
-    page.drawText('CampZen Cloud Print • Powered by Students, Built for Campus Excellence (WeCove.in)', {
+    page.drawText('CampZen Cloud Print â€¢ Powered by Students, Built for Campus Excellence (WeCove.in)', {
         x: margin + 32,
         y: footerY + 6,
         size: 7,
         font: fontBold,
-        color: colorKamiRed
+        color: colorAccent
     });
 
     const pdfBytes = await doc.save();
@@ -860,3 +860,4 @@ module.exports = {
     createPrintPackageManifest,
     INFO_SHEETS_DIR
 };
+

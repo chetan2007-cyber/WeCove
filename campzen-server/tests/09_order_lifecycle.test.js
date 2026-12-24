@@ -38,6 +38,16 @@ const setupOrderPrerequisites = async () => {
         collegeId: college._id,
         address: { line1: 'Campus Canteen' },
         status: 'active',
+        operatingHours: { open: '00:00', close: '24:00', daysOpen: [0, 1, 2, 3, 4, 5, 6] },
+        businessHours: {
+            monday: { open: '00:00', close: '24:00', isOpen: true },
+            tuesday: { open: '00:00', close: '24:00', isOpen: true },
+            wednesday: { open: '00:00', close: '24:00', isOpen: true },
+            thursday: { open: '00:00', close: '24:00', isOpen: true },
+            friday: { open: '00:00', close: '24:00', isOpen: true },
+            saturday: { open: '00:00', close: '24:00', isOpen: true },
+            sunday: { open: '00:00', close: '24:00', isOpen: true }
+        },
         delivery: { isAvailable: true, fee: 10 }
     });
 
@@ -91,7 +101,7 @@ test('POST /api/orders - Student successfully creates a print order with calcula
     assert.equal(res.body.success, true);
     assert.ok(res.body.data.order);
     assert.equal(res.body.data.order.status, 'PAYMENT_PENDING');
-    assert.match(res.body.data.order.orderNumber, /^KAMI-/);
+    assert.match(res.body.data.order.orderNumber, /^CZ-/);
     assert.equal(res.body.data.order.subtotal, 40);
     assert.equal(res.body.data.order.platformFee, 2);
     assert.equal(res.body.data.order.deliveryFee, 0);

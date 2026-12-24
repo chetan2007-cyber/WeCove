@@ -47,6 +47,16 @@ const setupTestEnv = async () => {
         address: { line1: 'Campus Ground Floor' },
         status: 'active',
         isApproved: true,
+        operatingHours: { open: '00:00', close: '24:00', daysOpen: [0, 1, 2, 3, 4, 5, 6] },
+        businessHours: {
+            monday: { open: '00:00', close: '24:00', isOpen: true },
+            tuesday: { open: '00:00', close: '24:00', isOpen: true },
+            wednesday: { open: '00:00', close: '24:00', isOpen: true },
+            thursday: { open: '00:00', close: '24:00', isOpen: true },
+            friday: { open: '00:00', close: '24:00', isOpen: true },
+            saturday: { open: '00:00', close: '24:00', isOpen: true },
+            sunday: { open: '00:00', close: '24:00', isOpen: true }
+        },
         capabilities: { colorPrinting: true }
     });
 
@@ -106,7 +116,7 @@ const setupTestEnv = async () => {
     };
 };
 
-test('EDIT-01: Order creation initializes 60-second edit window, revision=1, and editable=true', async () => {
+test('EDIT-01: Order creation initializes 30-second edit window, revision=1, and editable=true', async () => {
     const env = await setupTestEnv();
 
     const orderPayload = {
@@ -136,11 +146,12 @@ test('EDIT-01: Order creation initializes 60-second edit window, revision=1, and
     assert.equal(orderData.orderRevision, 1);
     assert.equal(orderData.editable, true);
     assert.ok(orderData.editWindowEndsAt);
+    assert.equal(res.body.editWindowSeconds, 30);
 
     const deadlineMs = new Date(orderData.editWindowEndsAt).getTime();
-    // Deadline should be roughly 60 seconds (58s to 65s) after beforeTime
+    // Deadline should be strictly 30 seconds (28s to 34s) after beforeTime
     const diff = deadlineMs - beforeTime;
-    assert.ok(diff >= 58000 && diff <= 65000, `Deadline diff was ${diff}ms, expected ~60000ms`);
+    assert.ok(diff >= 28000 && diff <= 34000, `Deadline diff was ${diff}ms, expected ~30000ms`);
 });
 
 test('EDIT-02: Edit within window succeeds, increments revision, updates settings, recalculates price, and logs history', async () => {
@@ -442,7 +453,7 @@ test('EDIT-07: Print dispatch during 60-second edit window is strictly blocked w
     assert.equal(res.status, 400);
     assert.equal(res.body.success, false);
     assert.equal(res.body.errorCode, 'ORDER_IN_EDIT_WINDOW');
-    assert.match(res.body.message, /still within its 60-second editing window/);
+    assert.match(res.body.message, /still within its (?:30|60)-second editing window/);
 });
 
 test('EDIT-08: Print dispatch succeeds once the 60-second edit window expires', async () => {

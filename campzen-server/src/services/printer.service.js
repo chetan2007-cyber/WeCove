@@ -628,10 +628,10 @@ class PrinterService {
                 throw new Error(`Cannot print order #${order.orderNumber} because its status is ${order.status}.`);
             }
 
-            // Authoritative 60-second editing window lock
+            // Authoritative 30-second editing window lock
             if (process.env.KAMI_ALLOW_TEST_AUTOPRINT !== 'true' && order.editWindowEndsAt && Date.now() < new Date(order.editWindowEndsAt).getTime()) {
                 const remainingSec = Math.max(1, Math.ceil((new Date(order.editWindowEndsAt).getTime() - Date.now()) / 1000));
-                const err = new Error(`Order #${order.orderNumber} is still within its 60-second editing window (${remainingSec}s remaining). Print dispatch unlocks after editing deadline.`);
+                const err = new Error(`Order #${order.orderNumber} is still within its 30-second editing window (${remainingSec}s remaining). Print dispatch unlocks after editing deadline.`);
                 err.code = 'ORDER_IN_EDIT_WINDOW';
                 throw err;
             }

@@ -137,7 +137,7 @@ export const CampZenDownloadPage: React.FC = () => {
                 Opening via WhatsApp, Instagram, or Telegram?
               </strong>
               <span>
-                In-app browsers block downloading files. Tap the <strong>three dots (⋮)</strong> in the top-right corner and choose <strong>"Open in Chrome / Browser"</strong> to download. If you already have an older test version of Kami or CampZen on your phone, <strong>uninstall it first</strong>.
+                In-app browsers block downloading files. Tap the <strong>three dots (⋮)</strong> in the top-right corner and choose <strong>"Open in Chrome / Browser"</strong> to download. If you already have an older test build of CampZen on your phone, <strong>uninstall it first</strong>.
               </span>
             </div>
           </motion.div>
@@ -255,9 +255,9 @@ export const CampZenDownloadPage: React.FC = () => {
                   Native Windows desktop application for campus photocopy and print shop operators. Includes automated background order spooling, LAN Xerox photocopy machine integration, and private Company Admin management.
                 </p>
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs text-[#8B8580] font-mono">
-                  <span>Version 1.0.0 (Setup)</span>
+                  <span>Version 1.1 (Setup)</span>
                   <span>•</span>
-                  <span>1.3 MB</span>
+                  <span>1.16 MB</span>
                   <span>•</span>
                   <span>Windows 10 / 11 (64-bit)</span>
                 </div>
@@ -267,12 +267,12 @@ export const CampZenDownloadPage: React.FC = () => {
             {/* VENDOR DOWNLOAD ACTION BUTTONS */}
             <div className="pt-8 flex flex-col sm:flex-row items-center gap-4">
               <a
-                href="/downloads/campzen-vendor-setup-v1.0.0.exe"
-                download="campzen-vendor-setup-v1.0.0.exe"
+                href="/downloads/campzen-vendor-setup-v1.1.0.exe"
+                download="campzen-vendor-setup-v1.1.0.exe"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-[#1F1D1B] hover:bg-[#3E3A36] text-white text-base font-semibold shadow-lg shadow-[#1F1D1B]/20 hover:shadow-xl transition-all hover:-translate-y-0.5 active:translate-y-0"
               >
                 <Download className="w-5 h-5 text-white" />
-                <span>Download CampZen Vendor (.EXE)</span>
+                <span>Download CampZen Vendor v1.1 (.EXE)</span>
               </a>
             </div>
 
@@ -291,8 +291,8 @@ export const CampZenDownloadPage: React.FC = () => {
                 <strong className="text-[#1F1D1B] font-mono">DPAPI Auto-Start Agent</strong>
               </div>
               <div className="bg-[#FAF9F6] p-3.5 rounded-xl border border-[#6F4E37]/10">
-                <span className="text-[#8B8580] block mb-1">Installer Hash</span>
-                <strong className="text-[#1F1D1B] font-mono truncate block" title="4F0D1331E35AA5DBA9BD16637940AA8527A4ECCC1B9C8AE1CEF263FB459F97F9">4F0D1331...97F9</strong>
+                <span className="text-[#8B8580] block mb-1">Installer Hash (v1.1)</span>
+                <strong className="text-[#1F1D1B] font-mono truncate block" title="D6915165E8DA62EB947955673C7AC4396ABA2F6C91F81867F06B93878172243D">D6915165...243D</strong>
               </div>
             </div>
           </motion.div>
@@ -384,7 +384,7 @@ export const CampZenDownloadPage: React.FC = () => {
               {
                 step: '01',
                 title: 'Uninstall Old Builds',
-                desc: 'If you have an earlier testing version of Kami or CampZen on your phone, uninstall it first to prevent Android signature conflicts ("App not installed").',
+                desc: 'If you have an earlier test build of CampZen on your phone, uninstall it first to prevent Android signature conflicts ("App not installed").',
               },
               {
                 step: '02',

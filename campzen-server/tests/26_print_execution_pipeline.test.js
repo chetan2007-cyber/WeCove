@@ -50,6 +50,16 @@ async function setupShopAndOrder({ pageCount = 2, copies = 1, sides = 'single', 
         ownerId: vendorOwner._id,
         collegeId: college._id,
         address: { line1: 'Main Road' },
+        operatingHours: { open: '00:00', close: '24:00', daysOpen: [0, 1, 2, 3, 4, 5, 6] },
+        businessHours: {
+            monday: { open: '00:00', close: '24:00', isOpen: true },
+            tuesday: { open: '00:00', close: '24:00', isOpen: true },
+            wednesday: { open: '00:00', close: '24:00', isOpen: true },
+            thursday: { open: '00:00', close: '24:00', isOpen: true },
+            friday: { open: '00:00', close: '24:00', isOpen: true },
+            saturday: { open: '00:00', close: '24:00', isOpen: true },
+            sunday: { open: '00:00', close: '24:00', isOpen: true }
+        },
         capabilities: { colorPrinting: true, paperSizes: ['A4', 'A3', 'Legal'] }
     });
     const { user: student, token: studentToken } = await createTestUser({ role: 'student', collegeId: college._id });
@@ -164,7 +174,7 @@ test('Unit: Page range parsing, exclusions, sides normalization, and expected sh
 test('Validation: Reject invalid copies (0, negative, decimal) on order creation', async () => {
     const college = await College.create({ name: 'Val College', location: 'C1', city: 'Mysuru', state: 'KA' });
     const { user: vo } = await createTestUser({ role: 'vendor_owner' });
-    const vendor = await Vendor.create({ name: 'Val Shop', ownerId: vo._id, collegeId: college._id, address: { line1: 'Road' } });
+    const vendor = await Vendor.create({ name: 'Val Shop', ownerId: vo._id, collegeId: college._id, address: { line1: 'Road' }, businessHours: { monday: { open: '00:00', close: '24:00', isOpen: true }, tuesday: { open: '00:00', close: '24:00', isOpen: true }, wednesday: { open: '00:00', close: '24:00', isOpen: true }, thursday: { open: '00:00', close: '24:00', isOpen: true }, friday: { open: '00:00', close: '24:00', isOpen: true }, saturday: { open: '00:00', close: '24:00', isOpen: true }, sunday: { open: '00:00', close: '24:00', isOpen: true } } });
     const { user: st, token } = await createTestUser({ role: 'student', collegeId: college._id });
     const filename = `val-${Date.now()}.pdf`;
     const fp = await createSamplePdfFile(filename, 2);
@@ -482,6 +492,7 @@ test('Color Guard: Monochrome shop rejects Color order at creation and PUT /stat
         ownerId: vo._id,
         collegeId: college._id,
         address: { line1: 'Floor 1' },
+        businessHours: { monday: { open: '00:00', close: '24:00', isOpen: true }, tuesday: { open: '00:00', close: '24:00', isOpen: true }, wednesday: { open: '00:00', close: '24:00', isOpen: true }, thursday: { open: '00:00', close: '24:00', isOpen: true }, friday: { open: '00:00', close: '24:00', isOpen: true }, saturday: { open: '00:00', close: '24:00', isOpen: true }, sunday: { open: '00:00', close: '24:00', isOpen: true } },
         capabilities: { colorPrinting: false, paperSizes: ['A4'] }
     });
     const { user: student, token: studentToken } = await createTestUser({ role: 'student', collegeId: college._id });

@@ -1,6 +1,8 @@
 const express = require('express');
 const {
     uploadDocument,
+    mergeDocuments,
+    decideBlankPages,
     getDocumentById,
     getMyDocuments,
     deleteDocument,
@@ -28,6 +30,12 @@ router.post('/upload', (req, res, next) => {
         next();
     });
 }, uploadDocument);
+
+// Merge multiple uploaded PDF/image documents into a single ordered PDF
+router.post('/merge', mergeDocuments);
+
+// Student explicit AI consent decision for blank / near-blank pages
+router.post('/:id/blank-pages-decision', decideBlankPages);
 
 // Get single document metadata
 router.get('/:id', getDocumentById);

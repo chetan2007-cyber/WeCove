@@ -13,6 +13,8 @@ const documentSchema = new mongoose.Schema({
     storageKeyOriginal: { type: String, required: true },
     storageKeyPdf: { type: String }, // For when we convert DOCX/PPTX to PDF later
     fileData: { type: Buffer, select: false }, // Persistent copy so ephemeral container restarts never lose uploads
+    parentOriginalDocumentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Document', default: null },
+    sourceDocumentIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Document' }],
 
     pageCount: { type: Number },
     fileSize: { type: Number, required: true },
@@ -39,10 +41,18 @@ const documentSchema = new mongoose.Schema({
         // Deterministic analysis results
         blankPages: [{
             page: { type: Number, required: true },
+            kind: { type: String, enum: ['completely_blank', 'near_blank'], default: 'completely_blank' },
             confidence: { type: Number, default: 1.0 },
             inkCoveragePercent: { type: Number, default: 0 },
             reason: { type: String }
         }],
+
+        blankPageDecision: {
+            decision: { type: String, enum: ['pending', 'remove', 'keep'], default: 'pending' },
+            decidedAt: { type: Date },
+            removedPages: [{ type: Number }],
+            processedDocumentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Document' }
+        },
 
         duplicateGroups: [{
             originalPage: { type: Number, required: true },

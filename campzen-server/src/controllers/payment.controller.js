@@ -40,7 +40,7 @@ const paymentWebhook = async (req, res, next) => {
         // Security Check: Authenticate incoming webhook signature when secret is configured
         const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || process.env.WEBHOOK_SECRET;
         if (webhookSecret) {
-            const signature = req.headers['x-razorpay-signature'] || req.headers['x-kami-webhook-secret'];
+            const signature = req.headers['x-razorpay-signature'] || req.headers['x-campzen-webhook-secret'] || req.headers['x-kami-webhook-secret'];
             if (!signature) {
                 return res.status(401).json({ success: false, message: 'Unauthorized: Webhook signature is required' });
             }

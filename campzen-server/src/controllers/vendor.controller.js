@@ -560,7 +560,8 @@ const addRateCard = async (req, res, next) => {
         const vendor = await Vendor.findOne(req.user.role === 'admin' ? {} : { ownerId: req.user.id });
         if (!vendor) return res.status(404).json({ success: false, message: 'Vendor shop not found' });
 
-        const { paperSize, paperType, colorMode, sides, minPages = 1, maxPages = 99999, pricePerPage, isActive } = req.body;
+        const { paperSize, paperType: rawPaperType, colorMode, sides, minPages = 1, maxPages = 99999, pricePerPage, isActive } = req.body;
+        const paperType = rawPaperType || '70gsm';
 
         // Validation
         if (!ALLOWED_PAPER_SIZES.includes(paperSize)) {

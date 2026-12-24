@@ -418,10 +418,11 @@ const createOrder = async (req, res, next) => {
 
         const finalTotal = totalSubtotal + creatorRoyalty + platformFee + deliveryFee + calculatedSchedulingFee;
 
-        // 4. Generate unique Order Number & Initialize 60-Second Editing Window
-        const orderNumber = `KAMI-${Math.floor(100000 + Math.random() * 900000)}`;
+        // 4. Generate unique Order Number & Initialize Authoritative 30-Second Editing Window
+        const EDIT_WINDOW_SECONDS = 30;
+        const orderNumber = `CZ-${Math.floor(100000 + Math.random() * 900000)}`;
         const now = new Date();
-        const editWindowEndsAt = new Date(now.getTime() + 60 * 1000);
+        const editWindowEndsAt = new Date(now.getTime() + EDIT_WINDOW_SECONDS * 1000);
 
         const order = await Order.create({
             orderNumber,
@@ -442,6 +443,7 @@ const createOrder = async (req, res, next) => {
             total: finalTotal,
             status: 'PAYMENT_PENDING',
             stationeryItems: processedStationery,
+            createdAt: now,
             editWindowEndsAt,
             orderRevision: 1,
             printEligibleAt: editWindowEndsAt,
@@ -554,13 +556,24 @@ const createOrder = async (req, res, next) => {
             note: `${orderType.toUpperCase()} order generated, awaiting payment`
         });
 
+        const serverNow = new Date();
+        const editWindowRemainingSeconds = order.editWindowEndsAt
+            ? Math.max(0, Math.min(30, Math.ceil((new Date(order.editWindowEndsAt).getTime() - serverNow.getTime()) / 1000)))
+            : 0;
+
         res.status(201).json({
             success: true,
+            serverNow,
+            editWindowSeconds: 30,
+            editWindowRemainingSeconds,
             data: {
                 order,
                 printJob,
                 pricingBreakdown: pricingResult,
-                stationeryBreakdown: processedStationery
+                stationeryBreakdown: processedStationery,
+                serverNow,
+                editWindowSeconds: 30,
+                editWindowRemainingSeconds
             }
         });
     } catch (error) {
@@ -614,13 +627,22 @@ const getOrderById = async (req, res, next) => {
             ? await PrintSubmissionLog.find({ printJobId: printJob._id }).sort({ attemptNumber: -1 }).limit(5).lean()
             : [];
 
+        const serverNow = new Date();
+        const editWindowRemainingSeconds = order.editWindowEndsAt
+            ? Math.max(0, Math.min(30, Math.ceil((new Date(order.editWindowEndsAt).getTime() - serverNow.getTime()) / 1000)))
+            : 0;
+
         res.status(200).json({
             success: true,
+            serverNow,
+            editWindowRemainingSeconds,
             data: {
                 order,
                 printJob,
                 timeline,
-                submissionLogs
+                submissionLogs,
+                serverNow,
+                editWindowRemainingSeconds
             }
         });
     } catch (error) {
@@ -735,6 +757,7 @@ const getVendorOrders = async (req, res, next) => {
 
         res.status(200).json({
             success: true,
+            serverNow: new Date(),
             count: orders.length,
             total,
             page,
@@ -1461,16 +1484,20 @@ const editOrderController = async (req, res, next) => {
             note: `Order revision #${nextRevision} saved within editing window. Total: ₹${newTotal}`
         });
 
-        const remainingSeconds = Math.max(0, Math.ceil((new Date(order.editWindowEndsAt).getTime() - Date.now()) / 1000));
+        const serverNow = new Date();
+        const remainingSeconds = Math.max(0, Math.min(30, Math.ceil((new Date(order.editWindowEndsAt).getTime() - serverNow.getTime()) / 1000)));
 
         return res.status(200).json({
             success: true,
             message: `Order revision #${nextRevision} saved successfully.`,
+            serverNow,
+            editWindowRemainingSeconds: remainingSeconds,
             data: {
                 order,
                 printJob,
                 pricing: pricingResult,
                 orderRevision: nextRevision,
+                serverNow,
                 editWindowRemainingSeconds: remainingSeconds
             }
         });
