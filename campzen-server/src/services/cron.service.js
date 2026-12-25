@@ -4,29 +4,13 @@ const path = require('path');
 const Document = require('../models/document.model');
 const Order = require('../models/order.model');
 const OrderEvent = require('../models/orderEvent.model');
+const { reconcilePendingCleanups } = require('../services/documentCleanup.service');
 
-// Extracted into a separate function so we can test it immediately without waiting for midnight
 const cleanupExpiredDocuments = async () => {
-    console.log('[Cron] Starting expired document cleanup...');
+    console.log('[Cron] Starting document cleanup & orphaned reconciliation...');
     try {
-        const now = new Date();
-        // Find documents where the expiration date has passed and they aren't already marked deleted
-        const expiredDocs = await Document.find({ expiresAt: { $lt: now }, isDeleted: false });
-
-        let deletedCount = 0;
-        for (const doc of expiredDocs) {
-            // 1. Physically delete the file from the disk
-            const filePath = path.join(__dirname, '../../uploads', doc.storageKeyOriginal);
-            if (fs.existsSync(filePath)) {
-                fs.unlinkSync(filePath);
-            }
-
-            // 2. Mark as deleted in the database (Soft delete)
-            doc.isDeleted = true;
-            await doc.save();
-            deletedCount++;
-        }
-        console.log(`[Cron] Cleanup complete. Deleted ${deletedCount} expired document(s).`);
+        const result = await reconcilePendingCleanups();
+        console.log(`[Cron] Cleanup complete. Purged=${result.cleaned}, Failed=${result.failed}.`);
     } catch (error) {
         console.error('[Cron] Document cleanup failed:', error.message);
     }
@@ -64,6 +48,11 @@ const cancelStaleOrders = async () => {
 };
 
 const startCronJobs = () => {
+    // Reconcile pending/failed/expired document cleanups every 15 minutes
+    cron.schedule('*/15 * * * *', async () => {
+        await cleanupExpiredDocuments();
+    });
+
     // Run every night at Midnight (0 0 * * *)
     cron.schedule('0 0 * * *', async () => {
         console.log('[Cron] Running nightly maintenance tasks...');

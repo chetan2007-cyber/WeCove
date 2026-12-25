@@ -8,7 +8,9 @@ const {
     getPrintAgents,
     getPlatformHealth,
     getAuditLogs,
-    inspectVendorSupport
+    inspectVendorSupport,
+    getStorageTelemetry,
+    triggerStorageReconciliation
 } = require('../controllers/admin.controller');
 const { requireAdmin } = require('../middleware/admin.middleware');
 
@@ -28,5 +30,7 @@ router.get('/orders', getAllOrders);
 router.get('/agents', getPrintAgents);
 router.get('/health', getPlatformHealth);
 router.get('/audit-logs', getAuditLogs);
+router.get('/storage', getStorageTelemetry);
+router.post('/storage/reconcile', triggerStorageReconciliation);
 
 module.exports = router;

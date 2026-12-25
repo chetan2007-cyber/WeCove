@@ -27,37 +27,39 @@ const storage = multer.diskStorage({
     }
 });
 
-// Validate file type
+// Validate file type (strictly PDF and supported images for printing)
 const fileFilter = (req, file, cb) => {
     const allowedMimeTypes = [
         'application/pdf',
-        'application/msword',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // DOCX
         'image/jpeg',
-        'image/png'
+        'image/png',
+        'image/webp'
     ];
 
-    const ext = path.extname(file.originalname).toLowerCase();
-    const allowedExtensions = ['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png'];
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const allowedExtensions = ['.pdf', '.jpg', '.jpeg', '.png', '.webp'];
     const forbiddenExtensions = ['.exe', '.sh', '.bat', '.cmd', '.js', '.vbs', '.ps1', '.html', '.php', '.py', '.phtml', '.jar'];
 
     // Reject dangerous extensions or null-byte poisoning attempts immediately
-    if (forbiddenExtensions.includes(ext) || file.originalname.includes('\0')) {
+    if (forbiddenExtensions.includes(ext) || (file.originalname || '').includes('\0')) {
         return cb(new Error('Dangerous file format or executable extension is strictly forbidden.'), false);
     }
 
-    if (allowedMimeTypes.includes(file.mimetype) || allowedExtensions.includes(ext)) {
-        // Normalize generic or mobile octet-stream MIME types based on file extension
+    if (allowedExtensions.includes(ext) && (allowedMimeTypes.includes(file.mimetype) || file.mimetype === 'application/octet-stream' || file.mimetype === 'image/jpg')) {
         if (!allowedMimeTypes.includes(file.mimetype)) {
             if (ext === '.pdf') file.mimetype = 'application/pdf';
-            else if (ext === '.docx') file.mimetype = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-            else if (ext === '.doc') file.mimetype = 'application/msword';
             else if (ext === '.jpg' || ext === '.jpeg') file.mimetype = 'image/jpeg';
             else if (ext === '.png') file.mimetype = 'image/png';
+            else if (ext === '.webp') file.mimetype = 'image/webp';
         }
         cb(null, true);
     } else {
-        cb(new Error('Invalid file type. Only PDF, DOCX, JPG, and PNG are allowed.'), false);
+        cb(
+            new Error(
+                "This file format isn't supported yet. CampZen currently supports PDF files and images (.pdf, .jpg, .jpeg, .png, .webp) for printing. Please convert your document to PDF and upload it again."
+            ),
+            false
+        );
     }
 };
 

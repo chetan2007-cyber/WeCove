@@ -2,6 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 const { PDFDocument, degrees } = require('pdf-lib');
+let sharp = null;
+try { sharp = require('sharp'); } catch (_) {}
 
 const PAPER_DIMENSIONS = {
     A4: { width: 595.28, height: 841.89 },
@@ -161,7 +163,8 @@ function normalizeSides(sides) {
 }
 
 /**
- * Convert Word (.docx/.doc) or Image (.jpg/.jpeg/.png) into a clean PDF if source is not already PDF.
+ * Convert Image (.jpg/.jpeg/.png/.webp) into a clean PDF preserving EXIF orientation and aspect ratio.
+ * Word/Office documents are strictly rejected and not processed.
  */
 async function ensureSourcePdf(inputPath, paperSize = 'A4') {
     if (!fs.existsSync(inputPath)) {
@@ -173,49 +176,44 @@ async function ensureSourcePdf(inputPath, paperSize = 'A4') {
         return inputPath;
     }
 
-    if (/\.docx?$/i.test(inputPath)) {
-        const pdfPath = inputPath.replace(/\.docx?$/i, '.pdf');
-        if (fs.existsSync(pdfPath)) {
-            return pdfPath;
-        }
-
-        const psCmd = `
-            $word = New-Object -ComObject Word.Application
-            $word.Visible = $false
-            $doc = $word.Documents.Open('${inputPath.replace(/\\/g, '\\\\')}')
-            $doc.SaveAs([ref]'${pdfPath.replace(/\\/g, '\\\\')}', [ref]17)
-            $doc.Close()
-            $word.Quit()
-        `;
-        execSync(`powershell -NoProfile -Command "${psCmd.replace(/\n/g, '; ')}"`, { stdio: 'ignore' });
-        if (!fs.existsSync(pdfPath)) {
-            throw new Error(`Failed to convert Word document to PDF: ${path.basename(inputPath)}`);
-        }
-        return pdfPath;
-    }
-
-    if (/\.(jpe?g|png)$/i.test(inputPath)) {
-        const pdfPath = inputPath.replace(/\.(jpe?g|png)$/i, '.pdf');
+    if (/\.(jpe?g|png|webp)$/i.test(inputPath)) {
+        const pdfPath = inputPath.replace(/\.(jpe?g|png|webp)$/i, '.pdf');
         if (fs.existsSync(pdfPath)) {
             return pdfPath;
         }
 
         const imgBytes = fs.readFileSync(inputPath);
         const pdfDoc = await PDFDocument.create();
-        const img = lower.endsWith('.png')
-            ? await pdfDoc.embedPng(imgBytes)
-            : await pdfDoc.embedJpg(imgBytes);
-        const dims = PAPER_DIMENSIONS[paperSize] || PAPER_DIMENSIONS.A4;
-        const page = pdfDoc.addPage([dims.width, dims.height]);
-        const margin = 20;
-        const availW = dims.width - margin * 2;
-        const availH = dims.height - margin * 2;
+        let img;
+        if (lower.endsWith('.webp') && sharp) {
+            const pngBuf = await sharp(imgBytes).rotate().png().toBuffer();
+            img = await pdfDoc.embedPng(pngBuf);
+        } else if (sharp) {
+            // Auto-orient EXIF rotated smartphone photos cleanly before embedding
+            const normalizedBuf = await sharp(imgBytes).rotate().png().toBuffer();
+            img = await pdfDoc.embedPng(normalizedBuf);
+        } else if (lower.endsWith('.png')) {
+            img = await pdfDoc.embedPng(imgBytes);
+        } else {
+            img = await pdfDoc.embedJpg(imgBytes);
+        }
+
+        const baseDims = PAPER_DIMENSIONS[paperSize] || PAPER_DIMENSIONS.A4;
+        // Preserve image orientation automatically (landscape image -> landscape sheet) without cropping or stretching
+        const isLandscapeImg = img.width > img.height;
+        const pageW = isLandscapeImg ? Math.max(baseDims.width, baseDims.height) : Math.min(baseDims.width, baseDims.height);
+        const pageH = isLandscapeImg ? Math.min(baseDims.width, baseDims.height) : Math.max(baseDims.width, baseDims.height);
+
+        const page = pdfDoc.addPage([pageW, pageH]);
+        const margin = 18;
+        const availW = pageW - margin * 2;
+        const availH = pageH - margin * 2;
         const scale = Math.min(availW / img.width, availH / img.height);
         const drawW = img.width * scale;
         const drawH = img.height * scale;
         page.drawImage(img, {
-            x: (dims.width - drawW) / 2,
-            y: (dims.height - drawH) / 2,
+            x: (pageW - drawW) / 2,
+            y: (pageH - drawH) / 2,
             width: drawW,
             height: drawH
         });
@@ -223,7 +221,7 @@ async function ensureSourcePdf(inputPath, paperSize = 'A4') {
         return pdfPath;
     }
 
-    throw new Error(`Unsupported file format for printing: ${path.extname(inputPath)}`);
+    throw new Error("This file format isn't supported yet. Please convert your document to PDF and upload it again.");
 }
 
 /**

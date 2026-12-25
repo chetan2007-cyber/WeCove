@@ -1010,6 +1010,19 @@ const updateOrderStatus = async (req, res, next) => {
         // Settle or reverse creator royalties based on final state transition
         if (status === 'COMPLETED') {
             await settleOrderRoyalty(order);
+            await PrintJob.updateMany(
+                {
+                    orderId: order._id,
+                    executionState: { $in: ['CREATED', 'VALIDATED', 'READY_FOR_AGENT', 'SUBMITTING', 'ACCEPTED_BY_SPOOLER', 'PRINT_STATUS_PENDING', 'PRINTED_PENDING_QC'] }
+                },
+                { $set: { executionState: 'COMPLETED', completedAt: new Date() } }
+            );
+            try {
+                const { cleanupCompletedOrderDocuments } = require('../services/documentCleanup.service');
+                await cleanupCompletedOrderDocuments(order._id);
+            } catch (cleanErr) {
+                console.warn('[Order Complete] Document cleanup deferred to reconciler:', cleanErr.message);
+            }
         } else if (['REJECTED', 'CANCELLED'].includes(status)) {
             await reverseOrderRoyalty(order._id);
         }
@@ -1064,6 +1077,21 @@ const verifyPickup = async (req, res, next) => {
 
         // If this order printed a marketplace study resource, idempotently settle creator royalty
         await settleOrderRoyalty(order);
+
+        // Mark associated PrintJobs COMPLETED upon verified physical counter handover and purge stored PDF binaries
+        await PrintJob.updateMany(
+            {
+                orderId: order._id,
+                executionState: { $in: ['CREATED', 'VALIDATED', 'READY_FOR_AGENT', 'SUBMITTING', 'ACCEPTED_BY_SPOOLER', 'PRINT_STATUS_PENDING', 'PRINTED_PENDING_QC'] }
+            },
+            { $set: { executionState: 'COMPLETED', completedAt: new Date() } }
+        );
+        try {
+            const { cleanupCompletedOrderDocuments } = require('../services/documentCleanup.service');
+            await cleanupCompletedOrderDocuments(order._id);
+        } catch (cleanErr) {
+            console.warn('[Verify Pickup] Document cleanup deferred to reconciler:', cleanErr.message);
+        }
 
         res.status(200).json({ success: true, message: 'Pickup verified and order marked as completed!', data: order });
     } catch (error) {

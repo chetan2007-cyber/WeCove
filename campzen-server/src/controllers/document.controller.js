@@ -5,6 +5,7 @@ const { PDFDocument } = require('pdf-lib');
 const Document = require('../models/document.model');
 const { processDocument } = require('../services/document.service');
 const { ensureSourcePdf, hydrateDocumentFileIfMissing } = require('../services/printDocumentBuilder.service');
+const { validatePrintDocumentFile } = require('../utils/fileSignature.util');
 
 // Helper: Pure-Node minimal PNG encoder for fallback page thumbnails when PyMuPDF is not installed
 function encodePngRgb(width, height, rgbBuffer) {
@@ -96,6 +97,23 @@ const uploadDocument = async (req, res, next) => {
             return res.status(400).json({ success: false, message: 'No file provided' });
         }
 
+        let validation;
+        try {
+            validation = await validatePrintDocumentFile(req.file.path, req.file.originalname, req.file.mimetype);
+        } catch (valErr) {
+            // Strictly delete rejected/malformed/spoofed file immediately so zero invalid files stay in storage
+            try {
+                if (req.file.path && fs.existsSync(req.file.path)) {
+                    fs.unlinkSync(req.file.path);
+                }
+            } catch (_) {}
+            return res.status(valErr.statusCode || 400).json({
+                success: false,
+                code: valErr.code || 'INVALID_PRINT_FILE',
+                message: valErr.message
+            });
+        }
+
         const expiryDate = new Date();
         expiryDate.setDate(expiryDate.getDate() + 7);
 
@@ -111,10 +129,11 @@ const uploadDocument = async (req, res, next) => {
         const document = await Document.create({
             userId: req.user.id,
             originalFilename: req.file.originalname,
-            mimeType: req.file.mimetype,
+            mimeType: validation.verifiedMime || req.file.mimetype,
             storageKeyOriginal: req.file.filename,
             fileData: fileBuffer,
             fileSize: req.file.size,
+            pageCount: validation.pageCount || undefined,
             expiresAt: expiryDate
         });
 
@@ -123,6 +142,11 @@ const uploadDocument = async (req, res, next) => {
 
         res.status(201).json({ success: true, data: document });
     } catch (error) {
+        try {
+            if (req.file && req.file.path && fs.existsSync(req.file.path)) {
+                fs.unlinkSync(req.file.path);
+            }
+        } catch (_) {}
         next ? next(error) : res.status(500).json({ success: false, message: error.message });
     }
 };
@@ -324,6 +348,21 @@ const decideBlankPages = async (req, res, next) => {
                 bwPageCount: Math.max(0, outPdf.getPageCount() - colorCount),
                 blankPages: [],
                 colorPages: remappedColorPages,
+                recommendations: (() => {
+                    const printConfig = require('../config/printConfig');
+                    const newPages = outPdf.getPageCount();
+                    if (newPages > printConfig.DUPLEX_RECOMMENDATION_THRESHOLD) {
+                        return [{
+                            type: 'DOUBLE_SIDED',
+                            title: 'Save on your printing!',
+                            description: `Your document contains ${newPages} pages. Choosing double-sided printing can reduce paper usage and may lower your printing cost.`,
+                            affectedPages: [],
+                            estimatedSavings: 0,
+                            action: 'SWITCH_TO_DOUBLE_SIDED'
+                        }];
+                    }
+                    return [];
+                })(),
                 blankPageDecision: {
                     decision: 'remove',
                     decidedAt: new Date(),
@@ -504,13 +543,21 @@ const getPagePreview = async (req, res, next) => {
 const downloadDocumentFile = async (req, res, next) => {
     try {
         const document = await Document.findById(req.params.id);
-        if (!document || document.isDeleted) {
+        if (!document) {
             return res.status(404).json({ success: false, message: 'Document not found' });
         }
 
         const isAllowed = await checkDocumentAccess(document, req.user);
         if (!isAllowed) {
             return res.status(403).json({ success: false, message: 'Not authorized to access this document' });
+        }
+
+        if (document.isDeleted || document.cleanupStatus === 'DELETED') {
+            return res.status(410).json({
+                success: false,
+                code: 'DOCUMENT_CLEANED_AFTER_PRINT',
+                message: 'Uploaded document file was automatically deleted after printing completed.'
+            });
         }
 
         const filePath = path.join(__dirname, '../../uploads', document.storageKeyOriginal);

@@ -4,6 +4,7 @@ const zlib = require('zlib');
 const { PDFDocument, PDFName, PDFArray, PDFRawStream, PDFRef } = require('pdf-lib');
 const Document = require('../models/document.model');
 const { execFile } = require('child_process');
+const printConfig = require('../config/printConfig');
 
 /**
  * Pure Node.js fallback blank & near-blank page analyzer when Python/PyMuPDF is unavailable (e.g. Render Linux).
@@ -282,6 +283,23 @@ const processDocument = async (documentId) => {
                 if (analysisResult.qualityIssues?.length > 0) qualityFlags.push('low_res_detected');
                 if (analysisResult.rotationIssues?.length > 0) qualityFlags.push('rotation_detected');
                 if (analysisResult.marginWarnings?.length > 0) qualityFlags.push('margin_warnings');
+
+                if (!Array.isArray(analysisResult.recommendations)) {
+                    analysisResult.recommendations = [];
+                }
+                if (
+                    pageCount > printConfig.DUPLEX_RECOMMENDATION_THRESHOLD &&
+                    !analysisResult.recommendations.some(r => r.type === 'DOUBLE_SIDED')
+                ) {
+                    analysisResult.recommendations.push({
+                        type: 'DOUBLE_SIDED',
+                        title: 'Save on your printing!',
+                        description: `Your document contains ${pageCount} pages. Choosing double-sided printing can reduce paper usage and may lower your printing cost.`,
+                        affectedPages: [],
+                        estimatedSavings: 0,
+                        action: 'SWITCH_TO_DOUBLE_SIDED'
+                    });
+                }
 
                 await Document.findByIdAndUpdate(documentId, {
                     pageCount,

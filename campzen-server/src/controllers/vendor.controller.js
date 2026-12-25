@@ -238,31 +238,39 @@ const getVendors = async (req, res, next) => {
             );
         });
 
-        // Fetch live queue counts for returned eligible vendors
+        // Fetch live shop queue counts across all confirmed orders awaiting/in production
+        const { QUEUE_ELIGIBLE_ORDER_STATUSES } = require('../config/printConfig');
         const vendorIds = eligibleVendors.map(v => v._id);
-        const activeQueueAgg = await Order.aggregate([
-            {
-                $match: {
-                    vendorId: { $in: vendorIds },
-                    status: { $in: ['ACCEPTED', 'PRINTING', 'FINISHING'] }
+        const queueCalculatedAt = new Date().toISOString();
+        let queueMap = {};
+        let queueStatus = 'AVAILABLE';
+        try {
+            const activeQueueAgg = await Order.aggregate([
+                {
+                    $match: {
+                        vendorId: { $in: vendorIds },
+                        status: { $in: QUEUE_ELIGIBLE_ORDER_STATUSES }
+                    }
+                },
+                {
+                    $group: {
+                        _id: '$vendorId',
+                        count: { $sum: 1 }
+                    }
                 }
-            },
-            {
-                $group: {
-                    _id: '$vendorId',
-                    count: { $sum: 1 }
-                }
-            }
-        ]);
-        const queueMap = {};
-        activeQueueAgg.forEach(item => {
-            queueMap[item._id.toString()] = item.count;
-        });
+            ]);
+            activeQueueAgg.forEach(item => {
+                queueMap[item._id.toString()] = item.count;
+            });
+        } catch (qErr) {
+            console.warn('[Vendor Queue Aggregation Error]', qErr.message);
+            queueStatus = 'UNAVAILABLE';
+        }
 
         const now = Date.now();
         const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
-        // Enrich vendors with distance, open status, queue, ready time, and 7-day "New on Kami" badge
+        // Enrich vendors with distance, open status, live queue count, and 7-day "New on CampZen" badge
         const enrichedVendors = eligibleVendors.map(v => {
             const vObj = v.toObject ? v.toObject() : v;
             let distance = null;
@@ -270,7 +278,6 @@ const getVendors = async (req, res, next) => {
                 let vLat = null;
                 let vLng = null;
                 if (vObj.location && Array.isArray(vObj.location.coordinates) && vObj.location.coordinates.length === 2) {
-                    // GeoJSON format is [longitude, latitude]
                     [vLng, vLat] = vObj.location.coordinates;
                 } else if (vObj.address?.lat !== undefined && vObj.address?.lng !== undefined) {
                     vLat = vObj.address.lat;
@@ -282,18 +289,14 @@ const getVendors = async (req, res, next) => {
                 }
             }
 
-            const activeQueueCount = queueMap[vObj._id.toString()] || 0;
+            const activeQueueCount = queueStatus === 'AVAILABLE'
+                ? (queueMap[vObj._id.toString()] || 0)
+                : null;
             const effectiveAvailability = typeof v.getEffectiveAvailability === 'function'
                 ? v.getEffectiveAvailability()
                 : { isAvailable: isShopOpenNow(vObj.operatingHours, vObj.storeTimezone), status: 'OPEN', reason: '' };
             const isOpen = effectiveAvailability.isAvailable;
-            const ppm = vObj.capacity?.pagesPerMinute || 30;
-            const machines = vObj.capacity?.machineCount || 1;
-            const queueWaitMin = Math.ceil((activeQueueCount * 15) / machines);
-            const readyDate = new Date(Date.now() + queueWaitMin * 60000);
-            const readyTimeFormatted = readyDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-            // 7-day "New on Kami" badge: Strictly less than 7 days from partner activation
             const activationDate = vObj.partnerActivatedAt || vObj.createdAt;
             const activationTime = new Date(activationDate).getTime();
             const ageMs = now - activationTime;
@@ -306,10 +309,11 @@ const getVendors = async (req, res, next) => {
                 orderable: true,
                 isNewPartner,
                 partnerActivatedAt: activationDate,
-                distance, // In meters (authoritative)
+                distance,
                 isOpen,
                 activeQueueCount,
-                estimatedReadyFrom: readyTimeFormatted
+                queueStatus,
+                queueCalculatedAt
             };
         });
 
@@ -363,10 +367,18 @@ const getVendorById = async (req, res, next) => {
             return res.status(404).json({ success: false, message: 'Print shop not found or is not an active CampZen partner.' });
         }
 
-        const activeQueueCount = await Order.countDocuments({
-            vendorId: vendor._id,
-            status: { $in: ['ACCEPTED', 'PRINTING', 'FINISHING'] }
-        });
+        const { QUEUE_ELIGIBLE_ORDER_STATUSES } = require('../config/printConfig');
+        const queueCalculatedAt = new Date().toISOString();
+        let activeQueueCount = null;
+        let queueStatus = 'AVAILABLE';
+        try {
+            activeQueueCount = await Order.countDocuments({
+                vendorId: vendor._id,
+                status: { $in: QUEUE_ELIGIBLE_ORDER_STATUSES }
+            });
+        } catch (_) {
+            queueStatus = 'UNAVAILABLE';
+        }
         const isOpen = typeof vendor.getEffectiveAvailability === 'function'
             ? vendor.getEffectiveAvailability().isAvailable
             : isShopOpenNow(vendor.operatingHours, vendor.storeTimezone);
@@ -396,6 +408,8 @@ const getVendorById = async (req, res, next) => {
                 partnerActivatedAt: activationDate,
                 isOpen,
                 activeQueueCount,
+                queueStatus,
+                queueCalculatedAt,
                 rateCards,
                 finishingRates
             }
@@ -462,10 +476,10 @@ const getVendorScheduleAndAvailability = async (req, res, next) => {
             });
         }
 
-        // Active queue calculation
+        const { QUEUE_ELIGIBLE_ORDER_STATUSES } = require('../config/printConfig');
         const activeOrders = await Order.find({
             vendorId: vendor._id,
-            status: { $in: ['ACCEPTED', 'PRINTING', 'FINISHING'] }
+            status: { $in: QUEUE_ELIGIBLE_ORDER_STATUSES }
         });
         const activeQueueCount = activeOrders.length;
         const ppm = vendor.capacity?.pagesPerMinute || 30;
@@ -1332,6 +1346,13 @@ const downloadAgentDocument = async (req, res, next) => {
         if (!doc) {
             return res.status(404).json({ success: false, message: 'Document record not found' });
         }
+        if (doc.isDeleted || doc.cleanupStatus === 'DELETED') {
+            return res.status(410).json({
+                success: false,
+                errorCode: 'DOCUMENT_CLEANED_AFTER_PRINT',
+                message: 'Document file was automatically deleted after print completion.'
+            });
+        }
 
         const uploadsDir = path.join(__dirname, '../../uploads');
         const sourcePath = await hydrateDocumentFileIfMissing(doc, uploadsDir);
@@ -1395,7 +1416,8 @@ const updateAgentJobStatus = async (req, res, next) => {
         const stateAliasMap = {
             QUEUED: 'READY_FOR_AGENT',
             PROCESSING: 'SUBMITTING',
-            SPOOLED: 'ACCEPTED_BY_SPOOLER'
+            SPOOLED: 'ACCEPTED_BY_SPOOLER',
+            PHYSICALLY_PRINTED: 'COMPLETED'
         };
         const rawTarget = (rawExecState || status || '').toString().trim().toUpperCase();
         const nextState = stateAliasMap[rawTarget] || rawTarget;
@@ -1453,7 +1475,7 @@ const updateAgentJobStatus = async (req, res, next) => {
             updatedJob = await PrintJob.findByIdAndUpdate(job._id, { $set: updates }, { returnDocument: 'after' });
         }
 
-        // Advance order to PRINTING automatically when accepted by Windows Print Spooler
+        // Advance order to PRINTING automatically when accepted by Windows Print Spooler (NEVER deletes files here!)
         if (['ACCEPTED_BY_SPOOLER', 'PRINT_STATUS_PENDING', 'PRINTED_PENDING_QC', 'COMPLETED'].includes(nextState)) {
             if (['PAID', 'SENT_TO_SHOP', 'ACCEPTED'].includes(order.status)) {
                 const prevStatus = order.status;
@@ -1466,6 +1488,16 @@ const updateAgentJobStatus = async (req, res, next) => {
                     actorId: req.user._id,
                     note: `Automatically spooled to ${printerName || updatedJob.printerId || 'Windows Printer'}${spoolerJobId ? ` (Spooler Job #${spoolerJobId})` : ''}`
                 });
+            }
+        }
+
+        // Only trigger binary document cleanup when Order itself is already COMPLETED and all PrintJobs are COMPLETED
+        if (nextState === 'COMPLETED' && order.status === 'COMPLETED') {
+            try {
+                const { cleanupCompletedOrderDocuments } = require('../services/documentCleanup.service');
+                await cleanupCompletedOrderDocuments(order._id);
+            } catch (cleanErr) {
+                console.warn('[Agent Job Complete] Cleanup deferred:', cleanErr.message);
             }
         }
 

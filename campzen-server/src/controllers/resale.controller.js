@@ -1,8 +1,10 @@
 const StudentListing = require('../models/studentListing.model');
 const ResaleTransaction = require('../models/resaleTransaction.model');
+const ResalePhoto = require('../models/resalePhoto.model');
 const Category = require('../models/category.model');
 const College = require('../models/college.model');
 const mongoose = require('mongoose');
+const { validateAndProcessMarketplaceImage } = require('../utils/fileSignature.util');
 
 // Helper: Build college visibility filter based on requesting user
 const buildResaleVisibilityFilter = (user) => {
@@ -607,6 +609,85 @@ const getMyResalePurchases = async (req, res, next) => {
     }
 };
 
+// @desc    Upload, validate, compress & store marketplace listing photographs
+// @route   POST /api/resale/photos
+// @access  Private (Authenticated User)
+const uploadResalePhotos = async (req, res, next) => {
+    try {
+        const files = Array.isArray(req.files) ? req.files : (req.file ? [req.file] : []);
+        if (files.length === 0) {
+            return res.status(400).json({ success: false, message: 'No photographs provided.' });
+        }
+        if (files.length > 5) {
+            return res.status(400).json({ success: false, message: 'Maximum 5 photos allowed per listing.' });
+        }
+
+        const savedPhotos = [];
+        for (const f of files) {
+            try {
+                const processed = await validateAndProcessMarketplaceImage(
+                    f.buffer,
+                    f.originalname || 'photo.jpg',
+                    f.mimetype
+                );
+                const doc = await ResalePhoto.create({
+                    uploadedBy: req.user._id,
+                    mimeType: processed.mimeType,
+                    originalFilename: f.originalname || 'listing-photo.jpg',
+                    imageData: processed.imageBuffer,
+                    thumbnailData: processed.thumbnailBuffer,
+                    fileSize: processed.imageBuffer.length,
+                    width: processed.width,
+                    height: processed.height
+                });
+                savedPhotos.push({
+                    photoId: doc._id,
+                    url: `/api/resale/photos/${doc._id}`,
+                    thumbnailUrl: `/api/resale/photos/${doc._id}?thumb=true`,
+                    fileSize: doc.fileSize
+                });
+            } catch (valErr) {
+                return res.status(valErr.statusCode || 400).json({
+                    success: false,
+                    code: valErr.code || 'INVALID_MARKETPLACE_IMAGE',
+                    message: valErr.message
+                });
+            }
+        }
+
+        res.status(201).json({
+            success: true,
+            count: savedPhotos.length,
+            urls: savedPhotos.map(p => p.url),
+            photos: savedPhotos
+        });
+    } catch (error) {
+        next ? next(error) : res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// @desc    Serve compressed marketplace listing photograph (or thumbnail)
+// @route   GET /api/resale/photos/:id
+// @access  Public (read-only image endpoint for listings)
+const getResalePhoto = async (req, res, next) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({ success: false, message: 'Invalid photo ID.' });
+        }
+        const photo = await ResalePhoto.findById(req.params.id).select('+imageData +thumbnailData');
+        if (!photo) {
+            return res.status(404).json({ success: false, message: 'Photo not found.' });
+        }
+        const wantsThumb = req.query.thumb === 'true';
+        const buf = (wantsThumb && photo.thumbnailData) ? photo.thumbnailData : photo.imageData;
+        res.setHeader('Content-Type', photo.mimeType || 'image/jpeg');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        return res.send(buf);
+    } catch (error) {
+        next ? next(error) : res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 module.exports = {
     getResaleListings,
     getResaleListingById,
@@ -617,5 +698,7 @@ module.exports = {
     verifyResaleHandover,
     cancelResaleReservation,
     getMyResaleListings,
-    getMyResalePurchases
+    getMyResalePurchases,
+    uploadResalePhotos,
+    getResalePhoto
 };

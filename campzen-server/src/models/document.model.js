@@ -110,9 +110,23 @@ const documentSchema = new mongoose.Schema({
     },
 
     expiresAt: { type: Date }, // Useful for auto-deleting old documents
-    isDeleted: { type: Boolean, default: false }
+    isDeleted: { type: Boolean, default: false },
+    cleanupStatus: {
+        type: String,
+        enum: ['PENDING', 'ELIGIBLE', 'PROCESSING', 'DELETED', 'CLEANUP_FAILED'],
+        default: 'PENDING',
+        index: true
+    },
+    cleanupEligibleAt: { type: Date },
+    cleanupProcessedAt: { type: Date },
+    cleanupAttempts: { type: Number, default: 0 },
+    cleanupError: { type: String, default: null },
+    cleanedFileBytes: { type: Number, default: 0 }
 }, {
     timestamps: true
 });
+
+documentSchema.index({ isDeleted: 1, cleanupStatus: 1, expiresAt: 1 });
+documentSchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Document', documentSchema);

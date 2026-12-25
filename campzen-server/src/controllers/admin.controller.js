@@ -544,6 +544,39 @@ const inspectVendorSupport = async (req, res) => {
     }
 };
 
+/**
+ * @desc    Storage Monitoring Telemetry (logical binary size, cleaned bytes, failures & orphans)
+ * @route   GET /api/admin/storage
+ * @access  Admin Only
+ */
+const getStorageTelemetry = async (req, res) => {
+    try {
+        const { getStorageMetrics } = require('../services/documentCleanup.service');
+        const metrics = await getStorageMetrics();
+        res.status(200).json({ success: true, storage: metrics });
+    } catch (err) {
+        console.error('[Admin Storage Telemetry Error]', err);
+        res.status(500).json({ success: false, message: 'Failed to retrieve storage telemetry' });
+    }
+};
+
+/**
+ * @desc    Manually trigger orphaned/completed document cleanup reconciliation
+ * @route   POST /api/admin/storage/reconcile
+ * @access  Admin Only
+ */
+const triggerStorageReconciliation = async (req, res) => {
+    try {
+        const { reconcilePendingCleanups, getStorageMetrics } = require('../services/documentCleanup.service');
+        const summary = await reconcilePendingCleanups();
+        const metrics = await getStorageMetrics();
+        res.status(200).json({ success: true, reconciliation: summary, storage: metrics });
+    } catch (err) {
+        console.error('[Admin Storage Reconcile Error]', err);
+        res.status(500).json({ success: false, message: 'Failed to run storage cleanup reconciliation' });
+    }
+};
+
 module.exports = {
     adminLogin,
     getPlatformOverview,
@@ -553,5 +586,7 @@ module.exports = {
     getPrintAgents,
     getPlatformHealth,
     getAuditLogs,
-    inspectVendorSupport
+    inspectVendorSupport,
+    getStorageTelemetry,
+    triggerStorageReconciliation
 };
