@@ -5,6 +5,7 @@ const mongoose = require('mongoose');
 const { startCronJobs } = require('./services/cron.service');
 const printerService = require('./services/printer.service');
 const { ensureDefaultCategories } = require('./utils/defaultCategories.util');
+const { ensurePrimaryVendorUpiConfigured } = require('./utils/defaultVendorUpi.util');
 
 startCronJobs();
 
@@ -16,6 +17,12 @@ connectDB().then(async () => {
         await ensureDefaultCategories();
     } catch (seedErr) {
         console.warn('[Seed] Default categories check notice:', seedErr.message);
+    }
+
+    try {
+        await ensurePrimaryVendorUpiConfigured();
+    } catch (upiSeedErr) {
+        console.warn('[Seed] Default vendor UPI check notice:', upiSeedErr.message);
     }
 
     // Start automated physical printer background listener
